@@ -6,7 +6,11 @@ import { revalidatePath } from 'next/cache';
 import sharp from 'sharp';
 import { z } from 'zod';
 import { auth } from '@/lib/auth/server';
-import { requireArtist } from '@/lib/supabase';
+import { requireArtist } from '@/lib/db';
+import {
+  uploadPaintingPhoto,
+  deletePaintingPhoto,
+} from '@/lib/storage';
 import { paintingSchema, canPublish } from '@/lib/painting';
 
 export type ActionState = {
@@ -135,12 +139,13 @@ async function processPhoto(
   return { ok: true, bytes };
 }
 
-async function removePhoto(
-  db: Database,
-  path: string | null
-) {
-  if (path) {
-    await db.storage.from('paintings').remove([path]);
+async function removePhoto(path: string | null): Promise<void> {
+  if (!path) return;
+
+  try {
+    await deletePaintingPhoto(path);
+  } catch {
+    console.warn('Unable to clean up painting photo.');
   }
 }
 
@@ -149,73 +154,64 @@ async function persistPainting(
   id: string,
   painting: PaintingValues,
   existingPhoto: string | null,
-  file: FormDataEntryValue | null
+  file: FormDataEntryValue | null,
 ): Promise<string | null> {
-  let photoPath = existingPhoto;
-  let uploaded: string | null = null;
+  let photo: ProcessedPhoto;
 
   try {
-    const photo = await processPhoto(file);
+    photo = await processPhoto(file);
+  } catch {
+    return 'Unable to process the photo. Choose a valid image and try again.';
+  }
 
-    if (!photo.ok) {
-      return photo.error;
+  if (!photo.ok) return photo.error;
+
+  const uploaded = photo.bytes
+    ? `${id}/${crypto.randomUUID()}.webp`
+    : null;
+
+  const photoPath = uploaded ?? existingPhoto;
+  const { price, ...values } = painting;
+
+  if (
+    values.visibility === 'published' &&
+    !canPublish({ ...values, photo_path: photoPath })
+  ) {
+    return 'Publishing requires a photo and positive width and height.';
+  }
+
+  if (uploaded && photo.bytes) {
+    try {
+      await uploadPaintingPhoto(uploaded, photo.bytes);
+    } catch {
+      return 'Photo upload failed. Please try again.';
     }
+  }
 
-    if (photo.bytes) {
-      uploaded = `${id}/${crypto.randomUUID()}.webp`;
-
-      const { error } = await db.storage
-        .from('paintings')
-        .upload(uploaded, photo.bytes, {
-          contentType: 'image/webp',
-          upsert: false,
-        });
-
-      if (error) {
-        return 'Photo upload failed. Please try again.';
-      }
-
-      photoPath = uploaded;
-    }
-
-    const { price, ...values } = painting;
-
-    if (
-      values.visibility === 'published' &&
-      !canPublish({ ...values, photo_path: photoPath })
-    ) {
-      await removePhoto(db, uploaded);
-
-      return 'Publishing requires a photo and positive width and height in inches. Save a draft to keep incomplete work.';
-    }
-
+  try {
     const { error } = await db
       .from('paintings')
       .update({
         ...values,
         price_cents: price,
-        photo_path: photoPath,
+        ...(uploaded ? { photo_path: uploaded } : {}),
       })
       .eq('id', id)
       .select('id')
       .single();
 
     if (error) {
-      await removePhoto(db, uploaded);
-
-      return 'Unable to save the painting. Your previous version is unchanged. Please try again.';
+      return 'Unable to save the painting. Please try again.';
     }
-
-    if (uploaded) {
-      await removePhoto(db, existingPhoto);
-    }
-
-    return null;
   } catch {
-    await removePhoto(db, uploaded);
-
-    return 'Unable to process the photo. Choose a valid JPEG, PNG, or WebP and try again.';
+    return 'Unable to confirm the painting was saved.';
   }
+
+  if (uploaded) {
+    await removePhoto(existingPhoto);
+  }
+
+  return null;
 }
 
 function getSuccessMessage(
