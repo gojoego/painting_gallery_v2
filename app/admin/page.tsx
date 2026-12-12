@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { requireArtist } from '@/lib/supabase';
+import { requireArtist } from '@/lib/db';
 import { titleOf, type Painting } from '@/lib/painting';
 import { createDraft, signOut } from './actions';
 import { Button } from '@/components/ui/button';
