@@ -1,50 +1,124 @@
+
 # AGENTS.md
 
 ## Project purpose
 
-This repository contains a secure original-painting gallery and protected
-artist-management application built with Next.js, TypeScript, and Supabase.
+This repository contains an original-painting gallery and protected
+artist-management application for an independent artist.
+
+The application is designed for a single artist selling original paintings
+with local pickup.
 
 Preserve the separation between the public gallery and the protected artist
 interface. Authentication, row-level security, private media, and artwork
 visibility are core product requirements.
 
+## Technology stack
+
+- Next.js App Router
+- React and TypeScript
+- Tailwind CSS and shadcn/ui
+- Neon PostgreSQL
+- Neon Auth (Managed Better Auth)
+- Neon Data API
+- Private Neon Object Storage (S3-compatible)
+- Sharp image processing
+- Vercel deployment
+
+Do not introduce alternative authentication, database, or storage services
+without explicit approval.
+
 ## Before changing code
 
-1. Read `README.md` and `VALIDATION.md`.
-2. Inspect the relevant database migration and RLS policies.
+1. Read `README.md` and `VALIDATION.md`, if present.
+2. Inspect the relevant database migrations and RLS policies.
 3. Review existing tests before changing behavior.
 4. Check the working tree and preserve unrelated changes.
-5. Follow the current Next.js documentation identified in the generated rules
-   below instead of relying on remembered framework behavior.
+5. Follow documentation for the installed framework and SDK versions.
+6. Prefer existing project patterns before introducing new abstractions.
 
-Do not treat route redirects, middleware, proxy logic, or hidden UI elements as
-authorization boundaries. Authorization must remain enforced in server code,
-PostgreSQL RLS, and Storage policies.
+## Application architecture
 
-## Current scope
+The public gallery and protected artist portal are part of the same
+Next.js application.
 
-The current milestone includes:
+Existing backend integrations:
 
-- Public gallery and artwork-detail pages
-- Artist authentication and administration
-- Private image storage and processing
-- Draft, published, and hidden visibility
-- Available and sold status
+- `lib/auth/server.ts`: Neon Auth initialization.
+- `lib/db.ts`: public, authenticated, and artist-authorized database access.
+- `lib/storage.ts`: server-side object storage operations.
+- `lib/gallery.ts`: published painting queries.
+- `lib/painting.ts`: painting validation and display helpers.
+- `app/admin/actions.ts`: authorized artist mutations.
+- `app/artwork/[id]/route.ts`: authorized image retrieval.
+- `neon/migrations/`: version-controlled database schema.
+- `neon/tests/`: database authorization tests.
+- `neon.ts`: Neon service configuration.
 
-Do not add payments, public registration, customer accounts, or inquiry
-collection unless explicitly requested.
+Reuse these integrations rather than duplicating their responsibilities.
+
+## Current product scope
+
+The application supports:
+
+- Public gallery and artwork-detail pages.
+- Artist authentication and administration.
+- Painting creation and editing.
+- Secure image upload and processing.
+- Draft, published, and hidden visibility.
+- Available and sold status.
+- Local pickup.
+
+Do not add payments, shipping, public registration, customer accounts,
+or inquiry collection unless explicitly requested.
+
+## Artist portal enhancements
+
+Hercules and other coding agents may be used to improve the artist
+administration experience.
+
+Prioritize:
+
+- A visual artwork dashboard with image thumbnails.
+- Clear painting visibility and availability indicators.
+- Search and filtering.
+- Intuitive painting creation and editing.
+- Image upload previews and feedback.
+- Accessible forms and meaningful validation messages.
+- Responsive desktop and mobile layouts.
+- Clear loading, empty, error, and success states.
+
+The artist portal should be straightforward for a nontechnical user.
+
+Preserve existing public gallery functionality and its visual identity
+unless explicitly requested otherwise.
+
+Do not replace the existing backend, introduce a second authentication
+system, or create a separate database solely to support UI improvements.
+
+Do not introduce new external services or paid dependencies without
+explicit approval.
 
 ## Security requirements
 
-- Never expose or add a Supabase service-role key.
-- Never weaken RLS or Storage policies to make a feature work.
-- Never make the `paintings` bucket public.
+- Never expose Neon database credentials, authentication secrets, or
+  object storage credentials to the browser.
 - Never commit credentials, tokens, passwords, or real customer data.
+- Never use production credentials for local or preview development.
+- Never weaken PostgreSQL row-level security.
+- Never make the `paintings` object storage bucket public.
 - Every administrative page and mutation must enforce artist authorization.
 - Successful authentication alone does not grant artist access.
+- Do not enable public registration.
 - Preserve private access for draft, hidden, unattached, and replaced images.
 - Maintain server-side validation even when client-side validation exists.
+- Authentication configuration must fail securely when required secrets
+  are missing.
+- Do not use route redirects, proxy logic, or hidden UI elements as the
+  sole authorization boundary.
+
+Public artwork access must be enforced through the published-row policy
+and the server-side artwork image route.
 
 ## Artwork rules
 
@@ -64,44 +138,124 @@ Accept only JPEG, PNG, and WebP input.
 
 Images must remain:
 
-- Limited to 40 megapixels when decoded
-- Correctly oriented
-- Resized within 2400 × 2400 without cropping
-- Stripped of metadata
-- Encoded as WebP
-- Stored under unique paths in the private bucket
+- Limited to 40 megapixels when decoded.
+- Correctly oriented.
+- Resized within 2400 × 2400 without cropping.
+- Stripped of metadata.
+- Encoded as WebP.
+- Stored under unique paths in the private bucket.
 
-Do not delete the previous image until the database references its replacement.
-Attempt to remove a new upload if its corresponding database operation fails.
+Artwork images must be served through the existing authorized image route.
+
+Do not delete the previous image until the database references its
+replacement.
+
+Attempt to remove new uploads when the corresponding database operation
+definitively fails.
+
+When the outcome of a database operation is uncertain, reconcile the
+stored image reference before cleanup. Do not delete an image that may
+still be referenced.
 
 ## Database changes
 
-Create a new timestamped migration for schema or policy changes. Do not modify
-an already-applied migration unless explicitly instructed.
+Create a new timestamped migration under `neon/migrations/` for schema
+or policy changes.
+
+Do not modify or rename an already-applied migration unless explicitly
+instructed.
 
 Keep migrations transactional where possible and avoid changing unrelated
-resources. Update the SQL policy tests whenever authorization behavior changes.
+resources.
+
+Update the SQL policy tests whenever authorization behavior changes.
+
+Do not apply migrations to production automatically.
+
+Neon-managed authentication schemas must not be modified directly unless
+explicitly required and supported by Neon.
+
+## Environment separation
+
+Use the Neon development branch for local development and preview testing.
+
+Production must use its own Neon branch and environment configuration.
+
+GitHub Actions build checks should not require live database credentials.
+
+Any build-only placeholder configuration must remain isolated to CI and
+must never become an application authentication fallback.
 
 ## Engineering practices
 
 - Preserve strict TypeScript typing.
-- Follow existing project patterns before introducing new abstractions.
+- Prefer existing shared UI components.
 - Keep client components as small as practical.
 - Perform privileged operations in server-side code.
 - Preserve accessibility and responsive behavior.
 - Do not add speculative dependencies or configuration.
 - Do not substitute demonstration content when configuration is missing.
 - Make focused changes and avoid unrelated refactoring.
+- Keep the implementation appropriate for a single-artist application.
+- Avoid unnecessary architectural complexity.
+
+## Agent workflow
+
+Before implementation:
+
+1. Understand the requested feature and its acceptance criteria.
+2. Identify the existing files and components involved.
+3. Preserve existing functionality and security guarantees.
+
+During implementation:
+
+1. Make focused, reviewable changes.
+2. Reuse existing validation and backend integrations.
+3. Avoid unrelated redesigns or dependency upgrades.
+
+After implementation:
+
+1. Run the applicable verification commands.
+2. Review the resulting diff.
+3. Report what changed, test results, and any remaining limitations.
+4. Do not merge, deploy, or modify production resources without approval.
 
 ## Verification
 
-After changes, run:
+After application changes, run:
 
 ```bash
 npm run lint
 npm run typecheck
 npm test
 npm run build
+```
+
+For database or authorization changes, run the policy tests against
+the Neon development branch.
+
+From the project root:
+
+```bash
+neon psql development
+```
+
+Within PostgreSQL:
+
+```sql
+\set ON_ERROR_STOP on
+\i neon/tests/rls.sql
+```
+
+When changing authentication, artwork visibility, or image handling,
+also verify:
+
+- Unauthenticated access to admin routes is blocked.
+- Authorized artist access works.
+- Non-artist mutations are blocked.
+- Draft and hidden artwork cannot be retrieved publicly.
+- Published artwork and images remain accessible.
+- Image replacement preserves valid database references.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

@@ -1,9 +1,10 @@
 import 'server-only';
 import { createClient } from '@neon/neon-js';
 import { redirect } from 'next/navigation';
-import { auth } from '@/lib/auth/server';
+import { getAuth } from '@/lib/auth/server';
 
 export async function requireArtist() {
+    const auth = getAuth();
     if (typeof auth.token !== 'function') {
     throw new TypeError('Neon Auth token method is unavailable.');
     }
@@ -63,6 +64,7 @@ export function publicDb() {
 }
 
 export async function requestDb() {
+  const auth = getAuth();
   if (typeof auth.token === 'function') {
     const { data, error } = await auth.token();
 
