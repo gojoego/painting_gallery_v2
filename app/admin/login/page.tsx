@@ -1,4 +1,43 @@
+
 import { LoginForm } from './login-form';
-import { configured } from '@/lib/supabase';
-export const metadata={title:'Artist sign in',robots:{index:false,follow:false}};
-export default async function Login({searchParams}:{searchParams:Promise<{denied?:string}>}){const params=await searchParams;return <section className="login-panel"><p className="eyebrow">THE ARTIST’S STUDIO</p><h1>Welcome back.</h1><p>Sign in to manage your paintings.</p>{!configured()?<p className="notice">Connect Supabase to open your studio. See README.md for environment variables and artist account setup.</p>:<LoginForm/>}{params.denied&&<p role="alert">This account is not authorized.</p>}</section>;}
+
+export const metadata = {
+  title: 'Artist sign in',
+  robots: { index: false, follow: false },
+};
+
+const configured = () =>
+  Boolean(
+    process.env.NEON_AUTH_BASE_URL &&
+    process.env.NEON_AUTH_COOKIE_SECRET &&
+    process.env.NEON_DATA_API_URL,
+  );
+
+export default async function Login({
+  searchParams,
+}: {
+  readonly searchParams: Promise<{ denied?: string }>;
+}) {
+  const params = await searchParams;
+
+  return (
+    <section className="login-panel">
+      <p className="eyebrow">THE ARTIST’S STUDIO</p>
+      <h1>Welcome back.</h1>
+      <p>Sign in to manage your paintings.</p>
+
+      {configured() ? (
+        <LoginForm />
+      ) : (
+        <p className="notice">
+          Connect Neon to open your studio. See README.md for
+          environment variables and artist account setup.
+        </p>
+      )}
+
+      {params.denied && (
+        <p role="alert">This account is not authorized.</p>
+      )}
+    </section>
+  );
+}
