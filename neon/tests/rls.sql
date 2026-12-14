@@ -1,0 +1,254 @@
+-- Run against the Neon development branch.
+-- All test data is rolled back.
+
+SELECT auth.uid();
+
+BEGIN;
+
+-- Use the configured artist rather than hardcoding a user ID.
+DO $$
+DECLARE
+    artist_id UUID;
+BEGIN
+    SELECT user_id INTO artist_id
+    FROM public.artist_access;
+
+    IF artist_id IS NULL THEN
+        RAISE EXCEPTION 'No artist account configured';
+    END IF;
+
+    PERFORM set_config(
+        'gallery_test.artist_id',
+        artist_id::text,
+        true
+    );
+END $$;
+
+-- Test fixtures.
+INSERT INTO public.paintings (id, title, visibility)
+VALUES
+    (
+        '10000000-0000-4000-8000-000000000001',
+        'Private draft test',
+        'draft'
+    ),
+    (
+        '10000000-0000-4000-8000-000000000003',
+        'Hidden painting test',
+        'hidden'
+    );
+
+INSERT INTO public.paintings (
+    id,
+    title,
+    visibility,
+    availability,
+    width,
+    height,
+    photo_path
+)
+VALUES (
+    '10000000-0000-4000-8000-000000000002',
+    'Published painting test',
+    'published',
+    'sold',
+    20,
+    20,
+    '10000000-0000-4000-8000-000000000002/abcd.webp'
+);
+
+-- ==========================================
+-- Anonymous visitor
+-- ==========================================
+
+SET LOCAL ROLE anonymous;
+
+SELECT set_config(
+    'request.jwt.claims',
+    '{"role":"anonymous"}',
+    true
+);
+
+DO $$
+BEGIN
+    IF public.is_artist() THEN
+        RAISE EXCEPTION 'Anonymous artist access';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1 FROM public.paintings
+        WHERE id IN (
+            '10000000-0000-4000-8000-000000000001',
+            '10000000-0000-4000-8000-000000000003'
+        )
+    ) THEN
+        RAISE EXCEPTION 'Private painting leaked';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM public.paintings
+        WHERE id = '10000000-0000-4000-8000-000000000002'
+    ) THEN
+        RAISE EXCEPTION 'Published sold painting unavailable';
+    END IF;
+
+    BEGIN
+        INSERT INTO public.paintings (title)
+        VALUES ('Unauthorized');
+
+        RAISE EXCEPTION 'Anonymous insert allowed';
+    EXCEPTION
+        WHEN insufficient_privilege THEN NULL;
+    END;
+
+    RAISE NOTICE 'PASS: Anonymous access';
+END $$;
+
+RESET ROLE;
+
+-- ==========================================
+-- Authenticated non-artist
+-- ==========================================
+
+SET LOCAL ROLE authenticated;
+
+SELECT set_config(
+    'request.jwt.claims',
+    '{"sub":"00000000-0000-0000-0000-000000000001","role":"authenticated"}',
+    true
+);
+
+DO $$
+BEGIN
+    IF public.is_artist() THEN
+        RAISE EXCEPTION 'Non-artist authorized';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1 FROM public.paintings
+        WHERE id IN (
+            '10000000-0000-4000-8000-000000000001',
+            '10000000-0000-4000-8000-000000000003'
+        )
+    ) THEN
+        RAISE EXCEPTION 'Private painting leaked';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM public.paintings
+        WHERE id = '10000000-0000-4000-8000-000000000002'
+    ) THEN
+        RAISE EXCEPTION 'Published painting unavailable';
+    END IF;
+
+    BEGIN
+        INSERT INTO public.paintings (title)
+        VALUES ('Unauthorized');
+
+        RAISE EXCEPTION 'Non-artist insert allowed';
+    EXCEPTION
+        WHEN insufficient_privilege THEN NULL;
+    END;
+
+    UPDATE public.paintings
+    SET title = 'Unauthorized'
+    WHERE id = '10000000-0000-4000-8000-000000000002';
+
+    IF FOUND THEN
+        RAISE EXCEPTION 'Non-artist update allowed';
+    END IF;
+
+    DELETE FROM public.paintings
+    WHERE id = '10000000-0000-4000-8000-000000000002';
+
+    IF FOUND THEN
+        RAISE EXCEPTION 'Non-artist delete allowed';
+    END IF;
+
+    RAISE NOTICE 'PASS: Non-artist access';
+END $$;
+
+RESET ROLE;
+
+-- ==========================================
+-- Authorized artist
+-- ==========================================
+
+SET LOCAL ROLE authenticated;
+
+SELECT set_config(
+    'request.jwt.claims',
+    jsonb_build_object(
+        'sub', current_setting('gallery_test.artist_id'),
+        'role', 'authenticated'
+    )::text,
+    true
+);
+
+DO $$
+DECLARE
+    test_id UUID;
+BEGIN
+    IF public.is_artist() IS DISTINCT FROM TRUE THEN
+        RAISE EXCEPTION 'Artist not authorized';
+    END IF;
+
+    IF (
+        SELECT count(*)
+        FROM public.paintings
+        WHERE id IN (
+            '10000000-0000-4000-8000-000000000001',
+            '10000000-0000-4000-8000-000000000002',
+            '10000000-0000-4000-8000-000000000003'
+        )
+    ) <> 3 THEN
+        RAISE EXCEPTION 'Artist cannot read all paintings';
+    END IF;
+
+    INSERT INTO public.paintings (title)
+    VALUES ('Artist insert test')
+    RETURNING id INTO test_id;
+
+    UPDATE public.paintings
+    SET title = 'Artist update test'
+    WHERE id = test_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Artist cannot update painting';
+    END IF;
+
+    DELETE FROM public.paintings
+    WHERE id = test_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Artist cannot delete painting';
+    END IF;
+
+    RAISE NOTICE 'PASS: Artist CRUD access';
+
+    BEGIN
+        UPDATE public.paintings
+        SET visibility = 'published'
+        WHERE id = '10000000-0000-4000-8000-000000000001';
+
+        RAISE EXCEPTION 'Incomplete publication allowed';
+    EXCEPTION
+        WHEN check_violation THEN NULL;
+    END;
+
+    BEGIN
+        UPDATE public.paintings
+        SET width = -1
+        WHERE id = '10000000-0000-4000-8000-000000000001';
+
+        RAISE EXCEPTION 'Negative width allowed';
+    EXCEPTION
+        WHEN check_violation THEN NULL;
+    END;
+
+    RAISE NOTICE 'PASS: Painting constraints';
+END $$;
+
+RESET ROLE;
+
+ROLLBACK;
