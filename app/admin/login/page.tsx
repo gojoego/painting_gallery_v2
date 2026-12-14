@@ -10,7 +10,7 @@ const configured = () =>
   Boolean(
     process.env.NEON_AUTH_BASE_URL &&
     process.env.NEON_AUTH_COOKIE_SECRET &&
-    process.env.NEON_DATA_API_URL
+    process.env.NEON_DATA_API_URL,
   );
 
 export default async function Login({
