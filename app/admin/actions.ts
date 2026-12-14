@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import sharp from 'sharp';
 import { z } from 'zod';
-import { auth } from '@/lib/auth/server';
+import { getAuth } from '@/lib/auth/server';
 import { requireArtist } from '@/lib/db';
 import {
   uploadPaintingPhoto,
@@ -47,7 +47,7 @@ export async function signIn(
     return { error: 'Enter a valid email and password.' };
   }
 
-  const { error } = await auth.signIn.email({
+  const { error } = await getAuth().signIn.email({
     email,
     password,
   });
@@ -62,7 +62,7 @@ export async function signIn(
 }
 
 export async function signOut() {
-  await auth.signOut();
+  await getAuth().signOut();
   redirect('/admin/login');
 }
 
@@ -148,6 +148,29 @@ async function removePhoto(path: string | null): Promise<void> {
     console.warn('Unable to clean up painting photo.');
   }
 }
+async function reconcilePhoto(
+  db: Database,
+  id: string,
+  uploaded: string | null,
+  existingPhoto: string | null,
+): Promise<void> {
+  if (!uploaded) return;
+
+  try {
+    const { data, error } = await db
+      .from('paintings')
+      .select('photo_path')
+      .eq('id', id)
+      .single();
+
+    if (!error && data?.photo_path === uploaded) {
+      await removePhoto(existingPhoto);
+    }
+  } catch {
+    console.warn('Unable to reconcile painting photo.');
+  }
+}
+
 
 async function persistPainting(
   db: Database,
@@ -201,9 +224,18 @@ async function persistPainting(
       .single();
 
     if (error) {
+      if (/^(22|23|42)[0-9A-Z]{3}$/.test(error.code)) {
+        // PostgreSQL confirmed a data, constraint,
+        // or access violation.
+        await removePhoto(uploaded);
+      } else {
+        await reconcilePhoto(db, id, uploaded, existingPhoto);
+      }
+
       return 'Unable to save the painting. Please try again.';
     }
   } catch {
+    await reconcilePhoto(db, id, uploaded, existingPhoto);
     return 'Unable to confirm the painting was saved.';
   }
 

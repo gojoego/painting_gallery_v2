@@ -1,3 +1,8 @@
-import { auth } from "@/lib/auth/server";
+import { getAuth } from '@/lib/auth/server';
 
-export const { GET } = auth.handler();
+type AuthGet = ReturnType<
+  ReturnType<typeof getAuth>['handler']
+>['GET'];
+
+export const GET: AuthGet = (...args) =>
+  getAuth().handler().GET(...args);

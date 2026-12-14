@@ -40,11 +40,5 @@ jobs:
 
       - name: Run tests
         run: npm test
-
       - name: Build application
-        env:
-          NEON_AUTH_BASE_URL: https://ci.example.invalid/neondb/auth
-          NEON_DATA_API_URL: https://ci.example.invalid/neondb/rest/v1
-        run: |
-          export NEON_AUTH_COOKIE_SECRET="$(openssl rand -base64 32)"
-          npm run build
+        run: npm run build
