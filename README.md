@@ -103,3 +103,5 @@ On development, create a test draft, upload and replace a photo, edit
 dimensions and publish. Verify WebP delivery, then hide it. In a signed-out
 window verify that draft and hidden detail and image URLs return 404.
 Check that a non-artist cannot save changes. Use only disposable test art.
+
+See the [Fly.io deployment and rollback guide](docs/fly-deployment.md).
