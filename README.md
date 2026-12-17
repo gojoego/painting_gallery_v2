@@ -146,5 +146,5 @@ database in Neon. Check that migrations 001 and 002 are already present
 and that the profile table does not yet exist. In the production SQL editor,
 run the entire contents of `neon/migrations/202612170001_artist_profile.sql`
 once. Confirm one row with `SELECT * FROM public.artist_profile;` and verify
-public Data API access before releasing the app. The layout requires this
+public Data API access before releasing the app. The editor requires this
 row at runtime. Keep the regression suite on development only.

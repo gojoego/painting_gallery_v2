@@ -1,9 +1,9 @@
-import { artistProfile } from './artist-profile';
+import { publicProfile } from './artist-profile';
 import { pageTitle } from './page-title';
 
 export async function pageMetadata(page: string) {
-  const artist = await artistProfile();
-  return { title: pageTitle(artist.display_name, page) };
+  const artist = await publicProfile();
+  return { title: pageTitle(artist.brand, page) };
 }
 
 export async function adminMetadata(page: string) {
