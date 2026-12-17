@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 
+// Reuse the parser bundled with the installed Next.js version.
+import parser from 'next/dist/compiled/node-html-parser/index.js';
+
 const expected = process.argv[2];
 assert.ok(expected, 'Pass the saved display name as the first argument');
 const base = 'http://127.0.0.1:' + (process.env.PORT || 3000);
@@ -7,28 +10,31 @@ const base = 'http://127.0.0.1:' + (process.env.PORT || 3000);
 async function checkPage(path) {
   const response = await fetch(base + path);
   assert.equal(response.status, 200, path);
-  const html = (await response.text()).replaceAll('<!-- -->', '')
-    .replaceAll('&amp;', '&').replaceAll('&#x27;', "'").replaceAll('&quot;', '"')
-    .replaceAll('&lt;', '<').replaceAll('&gt;', '>');
+  const document = parser.parse(await response.text());
+  for (const element of document.querySelectorAll('script, style, template')) {
+    element.remove();
+  }
   for (const tag of ['title', 'header', 'footer']) {
-    const content = html.split('<' + tag + '>')[1]?.split('</' + tag + '>')[0];
+    const content = document.querySelector(tag)?.text;
     assert.ok(content?.includes(expected), path + ' missing name in ' + tag);
   }
   // Next can stream completed sections after the initial main element.
-  const main = html.replace(/<script[^>]*>.*?<\/script>/gs, '')
-    .match(/<section class="(?:hero|artist-note|page-section)[^"]*">.*?<\/section>/gs)?.join('');
+  const main = document.querySelectorAll('section.hero, section.artist-note, section.page-section')
+    .map(section => section.text).join('\n');
   if (path === '/' || path.startsWith('/gallery/')) {
-    assert.ok(main?.includes(expected.toUpperCase()), path + ' missing artist credit');
+    assert.ok(main.includes(expected.toUpperCase()), path + ' missing artist credit');
   }
-  if (path === '/about' || path === '/') assert.ok(main?.includes(expected), path);
+  if (path === '/about' || path === '/') assert.ok(main.includes(expected), path);
   console.log('Passed', path);
-  return html;
+  return document;
 }
 
 await checkPage('/');
 await checkPage('/about');
 const gallery = await checkPage('/gallery');
-const detail = gallery.match(/href="(\/gallery\/[a-f0-9-]+)"/)?.[1];
+const detail = gallery.querySelectorAll('a[href]')
+  .map(link => link.getAttribute('href'))
+  .find(href => /^\/gallery\/[a-f0-9-]+$/.test(href));
 if (detail) await checkPage(detail);
 else console.log('Skipped artwork detail — no published link found');
 await checkPage('/');
