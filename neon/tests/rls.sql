@@ -101,6 +101,17 @@ BEGIN
         WHEN insufficient_privilege THEN NULL;
     END;
 
+    IF (SELECT count(*) FROM public.artist_profile) <> 1 OR
+       has_table_privilege(current_user, 'public.artist_profile', 'INSERT') OR
+       has_table_privilege(current_user, 'public.artist_profile', 'DELETE') THEN
+        RAISE EXCEPTION 'Invalid profile access for %', current_user;
+    END IF;
+    BEGIN
+        UPDATE public.artist_profile SET display_name = 'Blocked';
+        RAISE EXCEPTION 'Anonymous update permitted';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+
     RAISE NOTICE 'PASS: Anonymous access';
 END $$;
 
@@ -165,6 +176,14 @@ BEGIN
         RAISE EXCEPTION 'Non-artist delete allowed';
     END IF;
 
+    IF (SELECT count(*) FROM public.artist_profile) <> 1 OR
+       has_table_privilege(current_user, 'public.artist_profile', 'INSERT') OR
+       has_table_privilege(current_user, 'public.artist_profile', 'DELETE') THEN
+        RAISE EXCEPTION 'Invalid profile access for %', current_user;
+    END IF;
+    UPDATE public.artist_profile SET display_name = 'Blocked';
+    IF FOUND THEN RAISE EXCEPTION 'Non-artist update permitted'; END IF;
+
     RAISE NOTICE 'PASS: Non-artist access';
 END $$;
 
@@ -224,6 +243,16 @@ BEGIN
         RAISE EXCEPTION 'Artist cannot delete painting';
     END IF;
 
+    IF (SELECT count(*) FROM public.artist_profile) <> 1 OR
+       has_table_privilege(current_user, 'public.artist_profile', 'INSERT') OR
+       has_table_privilege(current_user, 'public.artist_profile', 'DELETE') THEN
+        RAISE EXCEPTION 'Invalid profile access for %', current_user;
+    END IF;
+    UPDATE public.artist_profile SET display_name = 'Studio Test';
+    IF NOT FOUND OR NOT EXISTS (
+        SELECT FROM public.artist_profile WHERE display_name = 'Studio Test'
+    ) THEN RAISE EXCEPTION 'Profile update failed'; END IF;
+
     RAISE NOTICE 'PASS: Artist CRUD access';
 
     BEGIN
@@ -250,5 +279,15 @@ BEGIN
 END $$;
 
 RESET ROLE;
+
+DO $$
+BEGIN
+    BEGIN
+        INSERT INTO public.artist_profile (singleton, display_name) VALUES (false, 'Second');
+        RAISE EXCEPTION 'Second profile permitted';
+    EXCEPTION WHEN check_violation THEN NULL;
+    END;
+END;
+$$;
 
 ROLLBACK;
