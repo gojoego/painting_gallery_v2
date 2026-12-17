@@ -13,3 +13,14 @@ test('rejects missing, blank, non-text and overlong names', () => {
     assert.ok(validateDisplayName(input).error);
   }
 });
+
+import { validateBiography } from '../lib/biography';
+
+test('biography preserves paragraphs, literal markup and Unicode code points', () => {
+  assert.equal(validateBiography('  First\r\n\r\n<art> & 🎨\rEnd  ').value, 'First\n\n<art> & 🎨\nEnd');
+  assert.equal(validateBiography(' \n ').value, '');
+  assert.equal(validateBiography('🎨'.repeat(5000)).value, '🎨'.repeat(5000));
+  for (const invalid of [null, undefined, 123, {}, 'a\0b', '🎨'.repeat(5001)]) {
+    assert.ok(validateBiography(invalid).error);
+  }
+});
