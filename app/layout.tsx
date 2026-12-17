@@ -1,3 +1,4 @@
+import { pageTitle } from '@/lib/page-title';
 import { artistProfile } from '@/lib/artist-profile';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -5,7 +6,7 @@ import { pickup } from '@/lib/painting';
 import './globals.css';
 export async function generateMetadata(): Promise<Metadata> {
   const { display_name: artistName } = await artistProfile();
-  return {title:{default:`${artistName} — Original paintings`,template:`%s | ${artistName}`},description:`Original paintings by ${artistName}. Explore the collection in Lewisville, Texas.`};
+  return {title:pageTitle(artistName),description:`Original paintings by ${artistName}. Explore the collection in Lewisville, Texas.`};
 }
 export default async function RootLayout({children}:{children:React.ReactNode}) {
   const { display_name: artistName } = await artistProfile();

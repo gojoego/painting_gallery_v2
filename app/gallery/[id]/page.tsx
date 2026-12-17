@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/page-metadata';
 /* eslint-disable @next/next/no-img-element */
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -13,7 +14,7 @@ const getPainting = cache(async (id: string) =>
 
 export async function generateMetadata({ params }: Props) {
   const painting = await getPainting((await params).id);
-  return { title: painting ? titleOf(painting) : 'Painting' };
+  return pageMetadata(painting ? titleOf(painting) : 'Painting');
 }
 
 export default async function PaintingPage({params}: Props){

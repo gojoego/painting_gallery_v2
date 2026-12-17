@@ -1,9 +1,12 @@
+import { adminMetadata } from '@/lib/page-metadata';
 import Link from 'next/link';
 import { requireArtist } from '@/lib/db';
 import { artistProfile } from '@/lib/artist-profile';
 import { ProfileForm } from './profile-form';
 
-export const metadata = { title: 'Artist profile', robots: { index: false, follow: false } };
+export async function generateMetadata() {
+  return adminMetadata('Artist profile');
+}
 
 export default async function ProfilePage() {
   await requireArtist();
