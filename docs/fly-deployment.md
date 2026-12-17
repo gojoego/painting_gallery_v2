@@ -26,11 +26,11 @@ balance (approximately $500) in Billing. Stop if uncertain. Set
 `FLY_ORG` to that organization's slug. Create the app once.
 
 ```sh
-fly apps create diana-gallego-gallery --org "$FLY_ORG"
+fly apps create painting-gallery-v2 --org "$FLY_ORG"
 ```
 
 In the production Neon Auth trusted origins, add exactly
-`https://diana-gallego-gallery.fly.dev`. Retain all existing Vercel
+`https://painting-gallery-v2.fly.dev`. Retain all existing Vercel
 origins. Keep localhost on development only. After sign-in, verify
 session cookies and Server Action submissions over HTTPS. Users sign
 in separately on each hostname.
@@ -43,8 +43,8 @@ Disable shell tracing. Never echo values, upload the file as an artifact
 or pass secrets to Docker builds. Set FLY_ENV_FILE to the private path.
 
 ```sh
-fly secrets import --stage -a diana-gallego-gallery < "$FLY_ENV_FILE"
-fly secrets list -a diana-gallego-gallery
+fly secrets import --stage -a painting-gallery-v2 < "$FLY_ENV_FILE"
+fly secrets list -a painting-gallery-v2
 ```
 
 Verify names and staged status. Securely remove temporary copies.
@@ -65,7 +65,7 @@ development smoke tests. Choose one approved deployment method.
 
 ```sh
 set -o pipefail
-fly tokens create deploy -a diana-gallego-gallery --expiry 720h |
+fly tokens create deploy -a painting-gallery-v2 --expiry 720h |
   gh secret set FLY_API_TOKEN --env fly-production
 ```
 
@@ -85,7 +85,7 @@ Stop streaming with Ctrl-C. Keep logs private. Check for one running
 Machine in iad, healthy checks and no repeated restarts. Run
 
 ```sh
-curl -fsS https://diana-gallego-gallery.fly.dev/api/health
+curl -fsS https://painting-gallery-v2.fly.dev/api/health
 ```
 
 - Confirm HTTP redirects to HTTPS and health returns 200. Health does
@@ -116,14 +116,14 @@ no healthy release, leave Vercel serving traffic.
 ## Future domain and TLS
 
 After separate approval, save existing DNS values and TTLs, keep Vercel
-configured, and add `https://dianagallego.com` to production Neon Auth.
-Include `https://www.dianagallego.com` only if serving www too.
+configured, and add `https://gallery.example.com` to production Neon Auth.
+Include `https://www.gallery.example.com` only if serving www too.
 
 ```sh
-fly certs add dianagallego.com
-fly certs setup dianagallego.com
+fly certs add gallery.example.com
+fly certs setup gallery.example.com
 fly ips list
-fly certs check dianagallego.com
+fly certs check gallery.example.com
 ```
 
 Follow Fly's displayed validation instructions. Prefer DNS prevalidation
