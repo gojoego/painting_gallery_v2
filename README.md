@@ -1,4 +1,4 @@
-# Jane Doe — Original Painting Gallery
+# Original Painting Gallery
 
 A production-oriented portfolio and artwork-management application for an
 independent artist.
@@ -105,3 +105,46 @@ window verify that draft and hidden detail and image URLs return 404.
 Check that a non-artist cannot save changes. Use only disposable test art.
 
 See the [Fly.io deployment and rollback guide](docs/fly-deployment.md).
+
+## Shared artist profile
+
+Sign in at `/admin`, choose **Artist profile**, edit **Display name** and
+select **Save changes**. The name appears across the gallery and in page
+metadata. Whitespace is collapsed and the limit is 80 characters. Both
+authorized artists manage the same name independently of account names.
+
+After migrations 001 and 002, open `neon psql development` from the project
+root. For a database that has not yet received the profile migration, run
+the following once in psql.
+
+```sql
+\set ON_ERROR_STOP on
+\i neon/migrations/202612170001_artist_profile.sql
+\i neon/tests/rls.sql
+```
+
+The migration seeds Jane Doe. Anonymous and authenticated users can read
+the single public row. Only authenticated users passing `public.is_artist()`
+can update its display name. A trigger sets the update time. Application
+roles cannot insert or delete rows. No account grants change.
+
+### Development checks
+
+With the app running locally, try a blank name and a name over 80 characters.
+Verify that each error retains the input. Save a distinct name with extra
+spaces, refresh the editor and confirm the normalized value. Sign out and
+run `node tests/profile-smoke.mjs "Saved Name"` with the actual normalized
+name. This checks public pages, a linked artwork when available, a repeat
+request and signed-out admin redirects. Verify the second artist sees the
+same name and a non-artist cannot edit it. Restore the original name and
+repeat the public checks. Run the painting workflow above as well.
+
+### Production prerequisite
+
+Before deploying this version, verify the production project, branch and
+database in Neon. Check that migrations 001 and 002 are already present
+and that the profile table does not yet exist. In the production SQL editor,
+run the entire contents of `neon/migrations/202612170001_artist_profile.sql`
+once. Confirm one row with `SELECT * FROM public.artist_profile;` and verify
+public Data API access before releasing the app. The layout requires this
+row at runtime. Keep the regression suite on development only.
