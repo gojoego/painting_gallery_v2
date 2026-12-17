@@ -1,5 +1,4 @@
 import { z } from 'zod';
-export const artistName = 'Jane Doe';
 export const pickup = 'Local pickup only in Lewisville, Texas.';
 export type Painting = { id:string; title:string|null; medium:string|null; description:string|null; width:number|null; height:number|null; depth:number|null; price_cents:number|null; availability:'available'|'sold'; visibility:'draft'|'published'|'hidden'; photo_path:string|null };
 export const titleOf = (p: Pick<Painting,'title'>) => p.title?.trim() || 'Untitled';

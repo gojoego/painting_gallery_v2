@@ -1,0 +1,39 @@
+import 'server-only';
+import { profilePresentation } from './profile-presentation';
+import { cache } from 'react';
+import { connection } from 'next/server';
+import { publicDb, requireArtist } from './db';
+import { saveVersion, type ProfileRow } from './profile-save';
+
+export const artistProfile = cache(async (): Promise<ProfileRow> => {
+  await connection();
+  if (!process.env.NEON_DATA_API_URL || !process.env.NEON_AUTH_BASE_URL) {
+    throw new Error('Artist profile service is not configured.');
+  }
+  const { data, error } = await publicDb().from('artist_profile')
+    .select('display_name,updated_at').eq('singleton', true).single();
+  if (error || !data?.display_name || !data.updated_at) throw new Error('Unable to load artist profile.');
+  return data;
+});
+
+export const publicProfile = cache(async () => {
+  await connection();
+  return profilePresentation(artistProfile);
+});
+
+export async function updateArtistProfile(value: string, version: string) {
+  const db = await requireArtist();
+  return saveVersion(value, version, async (name, expected) => {
+    const { data, error } = await db.from('artist_profile')
+      .update({ display_name: name })
+      .eq('singleton', true).eq('updated_at', expected)
+      .select('display_name,updated_at');
+    if (error || !data) throw new Error('Unconfirmed profile update.');
+    return data;
+  }, async () => {
+    const { data, error } = await db.from('artist_profile')
+      .select('display_name').eq('singleton', true).single();
+    if (error || !data) throw new Error('Unable to read current profile.');
+    return data.display_name;
+  });
+}

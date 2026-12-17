@@ -1,10 +1,10 @@
+import { adminMetadata } from '@/lib/page-metadata';
 
 import { LoginForm } from './login-form';
 
-export const metadata = {
-  title: 'Artist sign in',
-  robots: { index: false, follow: false },
-};
+export async function generateMetadata() {
+  return adminMetadata('Artist sign in');
+}
 
 const configured = () =>
   Boolean(

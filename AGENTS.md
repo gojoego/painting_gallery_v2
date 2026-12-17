@@ -120,6 +120,21 @@ explicit approval.
 Public artwork access must be enforced through the published-row policy
 and the server-side artwork image route.
 
+## Artist Privacy and Personal Information
+
+The application must remain artist-independent.
+
+- Never commit the artist's real name, email address,
+  account ID, personal contact information, or domain.
+- Use fictional names and synthetic test data.
+- Use generic infrastructure and deployment resource names.
+- Store artist-specific content in the database and
+  private deployment configuration.
+- Do not include personal identifiers in commit messages,
+  pull requests, documentation, test fixtures, or logs.
+- Report discovered personal identifiers without
+  unnecessarily reproducing them.
+
 ## Artwork rules
 
 - Visibility and availability are independent.
