@@ -6,7 +6,26 @@ import { createDraft, signOut } from './actions';
 import { Button } from '@/components/ui/button';
 export const dynamic = 'force-dynamic';
 export const metadata={title:'Artist studio',robots:{index:false,follow:false}};
-export default async function Admin(){const db=await requireArtist();const {data,error}=await db.from('paintings').select('*').order('created_at',{ascending:false});if(error)throw new Error('Unable to load paintings. Please try again.');return <section className="page-section"><div className="section-heading"><div><p className="eyebrow">PRIVATE STUDIO</p><h1>Your paintings</h1></div><form action={signOut}><Button variant="outline">Sign out</Button></form></div><Link className="text-link" href="/admin/profile">Artist profile</Link><form action={createDraft}><Button>＋ Create a painting</Button></form><div className="admin-list">{data?.length?data.map((p:Painting)=><Link key={p.id} href={`/admin/paintings/${p.id}`}><span className="admin-list-thumbnail">
+export default async function Admin(){const db=await requireArtist();const {data,error}=await db.from('paintings').select('*').order('created_at',{ascending:false});if(error)throw new Error('Unable to load paintings. Please try again.');return <section className="page-section">
+  <div className="mb-3 flex items-center justify-between gap-3">
+    <p className="text-[14px] leading-[1.6] tracking-[2.5px] uppercase">Private Studio</p>
+    <Link
+      href="/admin/profile"
+      className="inline-flex min-h-11 shrink-0 items-center gap-2 text-[16px] font-medium underline-offset-4 hover:underline! focus-visible:underline!"
+    >
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"
+        fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className="opacity-75">
+        <circle cx="12" cy="7" r="4" />
+        <path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2" />
+      </svg>
+      Artist profile
+    </Link>
+  </div>
+  <div className="mb-[35px] flex items-center justify-between gap-3">
+    <h1 className="mb-0!">Your paintings</h1>
+    <form action={signOut}><Button variant="outline">Sign out</Button></form>
+  </div>
+  <form action={createDraft}><Button>＋ Create a painting</Button></form><div className="admin-list">{data?.length?data.map((p:Painting)=><Link key={p.id} href={`/admin/paintings/${p.id}`}><span className="admin-list-thumbnail">
   {p.photo_path ? (
     <Image
       src={`/artwork/${p.id}`}
