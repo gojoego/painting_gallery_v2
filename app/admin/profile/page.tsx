@@ -10,12 +10,14 @@ export async function generateMetadata() {
 
 export default async function ProfilePage() {
   await requireArtist();
-  const profile = await artistProfile();
+  const profile = await artistProfile().catch(() => null);
   return (
     <section className="page-section editor">
       <Link className="text-link" href="/admin">← Your paintings</Link>
       <h1>Artist profile</h1>
-      <ProfileForm name={profile.display_name} />
+      {profile ? <ProfileForm name={profile.display_name} /> : (
+        <p role="alert">Unable to load the artist profile. Reload this page to try again.</p>
+      )}
     </section>
   );
 }

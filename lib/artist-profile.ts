@@ -1,4 +1,5 @@
 import 'server-only';
+import { profilePresentation } from './profile-presentation';
 import { cache } from 'react';
 import { connection } from 'next/server';
 import { publicDb, requireArtist } from './db';
@@ -15,6 +16,11 @@ export const artistProfile = cache(async (): Promise<ArtistProfile> => {
     .select('display_name').eq('singleton', true).single();
   if (error || !data?.display_name) throw new Error('Unable to load artist profile.');
   return data;
+});
+
+export const publicProfile = cache(async () => {
+  await connection();
+  return profilePresentation(artistProfile);
 });
 
 export async function updateArtistProfile(input: unknown) {
