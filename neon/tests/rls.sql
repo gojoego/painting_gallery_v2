@@ -103,7 +103,7 @@ BEGIN
         WHEN insufficient_privilege THEN NULL;
     END;
 
-    IF (SELECT count(*) FROM public.artist_profile) <> 1 OR
+    IF (SELECT count(biography) FROM public.artist_profile) <> 1 OR
        has_table_privilege(current_user, 'public.artist_profile', 'INSERT') OR
        has_table_privilege(current_user, 'public.artist_profile', 'DELETE') THEN
         RAISE EXCEPTION 'Invalid profile access for %', current_user;
@@ -114,6 +114,11 @@ BEGIN
     EXCEPTION WHEN insufficient_privilege THEN NULL;
     END;
 
+    BEGIN
+        UPDATE public.artist_profile SET biography = 'Blocked';
+        RAISE EXCEPTION 'Anonymous biography update permitted';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
     RAISE NOTICE 'PASS: Anonymous access';
 END $$;
 
@@ -178,7 +183,7 @@ BEGIN
         RAISE EXCEPTION 'Non-artist delete allowed';
     END IF;
 
-    IF (SELECT count(*) FROM public.artist_profile) <> 1 OR
+    IF (SELECT count(biography) FROM public.artist_profile) <> 1 OR
        has_table_privilege(current_user, 'public.artist_profile', 'INSERT') OR
        has_table_privilege(current_user, 'public.artist_profile', 'DELETE') THEN
         RAISE EXCEPTION 'Invalid profile access for %', current_user;
@@ -186,6 +191,8 @@ BEGIN
     UPDATE public.artist_profile SET display_name = 'Blocked';
     IF FOUND THEN RAISE EXCEPTION 'Non-artist update permitted'; END IF;
 
+    UPDATE public.artist_profile SET biography = 'Blocked';
+    IF FOUND THEN RAISE EXCEPTION 'Non-artist biography update permitted'; END IF;
     RAISE NOTICE 'PASS: Non-artist access';
 END $$;
 
@@ -245,7 +252,7 @@ BEGIN
         RAISE EXCEPTION 'Artist cannot delete painting';
     END IF;
 
-    IF (SELECT count(*) FROM public.artist_profile) <> 1 OR
+    IF (SELECT count(biography) FROM public.artist_profile) <> 1 OR
        has_table_privilege(current_user, 'public.artist_profile', 'INSERT') OR
        has_table_privilege(current_user, 'public.artist_profile', 'DELETE') THEN
         RAISE EXCEPTION 'Invalid profile access for %', current_user;
@@ -286,8 +293,15 @@ DECLARE
     original timestamptz;
     advanced timestamptz;
 BEGIN
+    UPDATE public.artist_profile SET biography = repeat('🎨', 5000);
+    BEGIN
+        UPDATE public.artist_profile SET biography = repeat('x', 5001);
+        RAISE EXCEPTION 'Overlong biography accepted';
+    EXCEPTION WHEN check_violation THEN NULL;
+    END;
+    UPDATE public.artist_profile SET biography = '';
     SELECT updated_at INTO STRICT original FROM public.artist_profile;
-    UPDATE public.artist_profile SET display_name = 'First edit'
+    UPDATE public.artist_profile SET biography = E'First paragraph.\n\nSecond paragraph.'
       WHERE singleton AND updated_at = original RETURNING updated_at INTO STRICT advanced;
     IF advanced <= original THEN RAISE EXCEPTION 'Version did not advance'; END IF;
 
@@ -302,11 +316,21 @@ BEGIN
       WHERE singleton AND updated_at = original;
     IF FOUND THEN RAISE EXCEPTION 'Stale edit overwrote first edit'; END IF;
     UPDATE public.artist_profile SET display_name = 'Reviewed edit'
-      WHERE singleton AND updated_at = advanced AND display_name = 'First edit';
+      WHERE singleton AND updated_at = advanced AND biography = E'First paragraph.\n\nSecond paragraph.';
     IF NOT FOUND THEN RAISE EXCEPTION 'Reviewed edit failed'; END IF;
     RAISE NOTICE 'PASS: Profile version checks';
 END $$;
 
+RESET ROLE;
+
+SET LOCAL ROLE anonymous;
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT FROM public.artist_profile WHERE display_name = 'Reviewed edit'
+        AND biography = E'First paragraph.\n\nSecond paragraph.') THEN
+        RAISE EXCEPTION 'Public profile did not preserve both edits';
+    END IF;
+END $$;
 RESET ROLE;
 
 DO $$
