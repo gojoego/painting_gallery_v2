@@ -120,13 +120,19 @@ the following once in psql.
 ```sql
 \set ON_ERROR_STOP on
 \i neon/migrations/202612170001_artist_profile.sql
+\i neon/migrations/202612170002_profile_version.sql
 \i neon/tests/rls.sql
 ```
 
 The migration seeds Jane Doe. Anonymous and authenticated users can read
 the single public row. Only authenticated users passing `public.is_artist()`
-can update its display name. A trigger sets the update time. Application
+can update its display name. The version trigger advances updated_at on each write. Application
 roles cannot insert or delete rows. No account grants change.
+
+If the profile table already exists, apply only the pending version migration.
+Each save compares the original timestamp with the stored version. If the
+profile changed, copy any text you want to keep and reload the saved profile
+before editing again. If confirmation fails, check the saved name first.
 
 ### Development checks
 
@@ -143,8 +149,8 @@ repeat the public checks. Run the painting workflow above as well.
 
 Before deploying this version, verify the production project, branch and
 database in Neon. Check that migrations 001 and 002 are already present
-and that the profile table does not yet exist. In the production SQL editor,
-run the entire contents of `neon/migrations/202612170001_artist_profile.sql`
-once. Confirm one row with `SELECT * FROM public.artist_profile;` and verify
+and check which profile migrations have run. In the production SQL editor,
+apply each pending profile migration once in the order above, including
+`202612170002_profile_version.sql`. Confirm one row with `SELECT * FROM public.artist_profile;` and verify
 public Data API access before releasing the app. The editor requires this
 row at runtime. Keep the regression suite on development only.
