@@ -10,8 +10,10 @@ DO $$
 DECLARE
     artist_id UUID;
 BEGIN
+    PERFORM set_config('gallery_test.second_artist',
+        (SELECT user_id::text FROM public.artist_access ORDER BY user_id DESC LIMIT 1), true);
     SELECT user_id INTO artist_id
-    FROM public.artist_access;
+    FROM public.artist_access ORDER BY user_id LIMIT 1;
 
     IF artist_id IS NULL THEN
         RAISE EXCEPTION 'No artist account configured';
@@ -101,6 +103,17 @@ BEGIN
         WHEN insufficient_privilege THEN NULL;
     END;
 
+    IF (SELECT count(*) FROM public.artist_profile) <> 1 OR
+       has_table_privilege(current_user, 'public.artist_profile', 'INSERT') OR
+       has_table_privilege(current_user, 'public.artist_profile', 'DELETE') THEN
+        RAISE EXCEPTION 'Invalid profile access for %', current_user;
+    END IF;
+    BEGIN
+        UPDATE public.artist_profile SET display_name = 'Blocked';
+        RAISE EXCEPTION 'Anonymous update permitted';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+
     RAISE NOTICE 'PASS: Anonymous access';
 END $$;
 
@@ -165,6 +178,14 @@ BEGIN
         RAISE EXCEPTION 'Non-artist delete allowed';
     END IF;
 
+    IF (SELECT count(*) FROM public.artist_profile) <> 1 OR
+       has_table_privilege(current_user, 'public.artist_profile', 'INSERT') OR
+       has_table_privilege(current_user, 'public.artist_profile', 'DELETE') THEN
+        RAISE EXCEPTION 'Invalid profile access for %', current_user;
+    END IF;
+    UPDATE public.artist_profile SET display_name = 'Blocked';
+    IF FOUND THEN RAISE EXCEPTION 'Non-artist update permitted'; END IF;
+
     RAISE NOTICE 'PASS: Non-artist access';
 END $$;
 
@@ -224,6 +245,16 @@ BEGIN
         RAISE EXCEPTION 'Artist cannot delete painting';
     END IF;
 
+    IF (SELECT count(*) FROM public.artist_profile) <> 1 OR
+       has_table_privilege(current_user, 'public.artist_profile', 'INSERT') OR
+       has_table_privilege(current_user, 'public.artist_profile', 'DELETE') THEN
+        RAISE EXCEPTION 'Invalid profile access for %', current_user;
+    END IF;
+    UPDATE public.artist_profile SET display_name = 'Studio Test';
+    IF NOT FOUND OR NOT EXISTS (
+        SELECT FROM public.artist_profile WHERE display_name = 'Studio Test'
+    ) THEN RAISE EXCEPTION 'Profile update failed'; END IF;
+
     RAISE NOTICE 'PASS: Artist CRUD access';
 
     BEGIN
@@ -249,6 +280,43 @@ BEGIN
     RAISE NOTICE 'PASS: Painting constraints';
 END $$;
 
+-- Both sessions opened the same version. Use a second account when configured.
+DO $$
+DECLARE
+    original timestamptz;
+    advanced timestamptz;
+BEGIN
+    SELECT updated_at INTO STRICT original FROM public.artist_profile;
+    UPDATE public.artist_profile SET display_name = 'First edit'
+      WHERE singleton AND updated_at = original RETURNING updated_at INTO STRICT advanced;
+    IF advanced <= original THEN RAISE EXCEPTION 'Version did not advance'; END IF;
+
+    IF current_setting('gallery_test.second_artist') = current_setting('gallery_test.artist_id') THEN
+        RAISE NOTICE 'Only one artist configured; testing two sessions of one account';
+    END IF;
+    PERFORM set_config('request.jwt.claims', jsonb_build_object(
+        'sub', current_setting('gallery_test.second_artist'), 'role', 'authenticated'
+    )::text, true);
+    IF public.is_artist() IS DISTINCT FROM TRUE THEN RAISE EXCEPTION 'Second session denied'; END IF;
+    UPDATE public.artist_profile SET display_name = 'Stale edit'
+      WHERE singleton AND updated_at = original;
+    IF FOUND THEN RAISE EXCEPTION 'Stale edit overwrote first edit'; END IF;
+    UPDATE public.artist_profile SET display_name = 'Reviewed edit'
+      WHERE singleton AND updated_at = advanced AND display_name = 'First edit';
+    IF NOT FOUND THEN RAISE EXCEPTION 'Reviewed edit failed'; END IF;
+    RAISE NOTICE 'PASS: Profile version checks';
+END $$;
+
 RESET ROLE;
+
+DO $$
+BEGIN
+    BEGIN
+        INSERT INTO public.artist_profile (singleton, display_name) VALUES (false, 'Second');
+        RAISE EXCEPTION 'Second profile permitted';
+    EXCEPTION WHEN check_violation THEN NULL;
+    END;
+END;
+$$;
 
 ROLLBACK;
