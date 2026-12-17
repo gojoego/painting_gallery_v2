@@ -1,3 +1,4 @@
+import { adminMetadata } from '@/lib/page-metadata';
 import Image from 'next/image';
 import Link from 'next/link';
 import { requireArtist } from '@/lib/db';
@@ -5,7 +6,9 @@ import { titleOf, type Painting } from '@/lib/painting';
 import { createDraft, signOut } from './actions';
 import { Button } from '@/components/ui/button';
 export const dynamic = 'force-dynamic';
-export const metadata={title:'Artist studio',robots:{index:false,follow:false}};
+export async function generateMetadata() {
+  return adminMetadata('Artist studio');
+}
 export default async function Admin(){const db=await requireArtist();const {data,error}=await db.from('paintings').select('*').order('created_at',{ascending:false});if(error)throw new Error('Unable to load paintings. Please try again.');return <section className="page-section">
   <div className="mb-3 flex items-center justify-between gap-3">
     <p className="text-[14px] leading-[1.6] tracking-[2.5px] uppercase">Private Studio</p>
