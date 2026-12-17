@@ -25,12 +25,23 @@ async function checkPage(path) {
     assert.ok(main.includes(expected.toUpperCase()), path + ' missing artist credit');
   }
   if (path === '/about' || path === '/') assert.ok(main.includes(expected), path);
-  console.log('Passed', path);
+  console.log('Passed', path.startsWith('/gallery/') ? 'artwork detail' : path);
   return document;
 }
 
 await checkPage('/');
-await checkPage('/about');
+const about = await checkPage('/about');
+const expectedBio = process.env.EXPECTED_BIOGRAPHY;
+if (expectedBio !== undefined) {
+  const bio = about.querySelector('section.about .artist-biography');
+  if (expectedBio) {
+    assert.ok(bio && bio.text === expectedBio, 'Saved biography differs from About text');
+    assert.equal(bio.querySelectorAll("*").length, 0, 'Biography must contain only text');
+  } else {
+    assert.ok(!bio, 'Empty biography should be omitted');
+  }
+  console.log('Biography passed');
+}
 const gallery = await checkPage('/gallery');
 const detail = gallery.querySelectorAll('a[href]')
   .map(link => link.getAttribute('href'))
@@ -47,7 +58,7 @@ for (const path of ['/admin', '/admin/profile']) {
     assert.equal(response.status, 200);
     const html = await response.text();
     assert.match(html, /NEXT_REDIRECT;replace;\/admin\/login;307;|url=\/admin\/login/);
-    assert.doesNotMatch(html, /name="display_name"|Create a painting/);
+    assert.doesNotMatch(html, /name="display_name"|name="biography"|Create a painting/);
   }
   console.log('Signed-out redirect passed', path);
 }
