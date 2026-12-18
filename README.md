@@ -126,6 +126,7 @@ the following once in psql.
 \i neon/migrations/202612170001_artist_profile.sql
 \i neon/migrations/202612170002_profile_version.sql
 \i neon/migrations/202612170003_artist_biography.sql
+\i neon/migrations/202612180001_versioned_profile_update.sql
 \i neon/tests/rls.sql
 ```
 
@@ -159,6 +160,15 @@ database in Neon. Check that migrations 001 and 002 are already present
 and check which profile migrations have run. In the production SQL editor,
 apply each pending profile migration once in the order above, including
 `202612170002_profile_version.sql` and `202612170003_artist_biography.sql`.
+Apply `202612180001_versioned_profile_update.sql` last as the table owner.
+It removes direct updates and requires `public.update_artist_profile` for saves.
+The currently deployed editor writes directly and cannot save after this step.
+The new editor cannot save before the function exists. Pause editing, apply
+the migration, verify the Data API exposes the function, then release the
+new editor and reopen the form before saving. Public reads remain available.
+Rolling back to the old editor leaves saves disabled. Keep editing paused
+until a function-compatible release is restored.
+
 The biography migration initializes the existing row with the prior generic
 About text. Never reapply it. Confirm one row with
 `SELECT count(*) FROM public.artist_profile;` and verify

@@ -24,10 +24,11 @@ export const publicProfile = cache(async () => {
 export async function updateArtistProfile(value: string, version: string, biography: unknown) {
   const db = await requireArtist();
   return saveVersion(value, version, biography, async (fields, expected) => {
-    const { data, error } = await db.from('artist_profile')
-      .update(fields)
-      .eq('singleton', true).eq('updated_at', expected)
-      .select('display_name,biography,updated_at');
+    const { data, error } = await db.rpc('update_artist_profile', {
+      p_display_name: fields.display_name,
+      p_biography: fields.biography,
+      p_expected_version: expected,
+    });
     if (error || !data) throw new Error('Unconfirmed profile update.');
     return data;
   }, async () => {

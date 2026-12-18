@@ -119,6 +119,16 @@ BEGIN
         RAISE EXCEPTION 'Anonymous biography update permitted';
     EXCEPTION WHEN insufficient_privilege THEN NULL;
     END;
+    IF has_function_privilege(current_user,
+        'public.update_artist_profile(text,text,timestamptz)', 'EXECUTE') THEN
+        RAISE EXCEPTION 'Anonymous RPC execution granted';
+    END IF;
+    BEGIN
+        PERFORM public.update_artist_profile('Blocked', 'Blocked',
+            (SELECT updated_at FROM public.artist_profile));
+        RAISE EXCEPTION 'Unauthorized profile mutation permitted';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
     RAISE NOTICE 'PASS: Anonymous access';
 END $$;
 
@@ -188,11 +198,12 @@ BEGIN
        has_table_privilege(current_user, 'public.artist_profile', 'DELETE') THEN
         RAISE EXCEPTION 'Invalid profile access for %', current_user;
     END IF;
-    UPDATE public.artist_profile SET display_name = 'Blocked';
-    IF FOUND THEN RAISE EXCEPTION 'Non-artist update permitted'; END IF;
-
-    UPDATE public.artist_profile SET biography = 'Blocked';
-    IF FOUND THEN RAISE EXCEPTION 'Non-artist biography update permitted'; END IF;
+    BEGIN
+        PERFORM public.update_artist_profile('Blocked', 'Blocked',
+            (SELECT updated_at FROM public.artist_profile));
+        RAISE EXCEPTION 'Unauthorized profile mutation permitted';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
     RAISE NOTICE 'PASS: Non-artist access';
 END $$;
 
@@ -211,7 +222,7 @@ SELECT set_config(
         'role', 'authenticated'
     )::text,
     true
-);
+) IS NOT NULL AS claims_set;
 
 DO $$
 DECLARE
@@ -257,10 +268,19 @@ BEGIN
        has_table_privilege(current_user, 'public.artist_profile', 'DELETE') THEN
         RAISE EXCEPTION 'Invalid profile access for %', current_user;
     END IF;
-    UPDATE public.artist_profile SET display_name = 'Studio Test';
-    IF NOT FOUND OR NOT EXISTS (
-        SELECT FROM public.artist_profile WHERE display_name = 'Studio Test'
-    ) THEN RAISE EXCEPTION 'Profile update failed'; END IF;
+    IF has_any_column_privilege(current_user, 'public.artist_profile', 'UPDATE') THEN
+        RAISE EXCEPTION 'Artist has direct UPDATE privileges';
+    END IF;
+    BEGIN
+        UPDATE public.artist_profile SET display_name = 'Blocked', biography = 'Blocked';
+        RAISE EXCEPTION 'Direct artist update permitted';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+    BEGIN
+        PERFORM public.update_artist_profile('Blocked', '', NULL);
+        RAISE EXCEPTION 'Missing version accepted';
+    EXCEPTION WHEN null_value_not_allowed THEN NULL;
+    END;
 
     RAISE NOTICE 'PASS: Artist CRUD access';
 
@@ -287,22 +307,38 @@ BEGIN
     RAISE NOTICE 'PASS: Painting constraints';
 END $$;
 
+-- Simulate an accidental broad grant inside this rollback-only transaction.
+RESET ROLE;
+GRANT UPDATE ON public.artist_profile TO authenticated;
+SET LOCAL ROLE authenticated;
+DO $$
+BEGIN
+    UPDATE public.artist_profile SET display_name = 'Blocked', biography = 'Blocked';
+    IF FOUND THEN RAISE EXCEPTION 'Table grant bypassed version checks'; END IF;
+END $$;
+RESET ROLE;
+REVOKE UPDATE ON public.artist_profile FROM authenticated;
+SET LOCAL ROLE authenticated;
+
 -- Both sessions opened the same version. Use a second account when configured.
 DO $$
 DECLARE
     original timestamptz;
     advanced timestamptz;
 BEGIN
-    UPDATE public.artist_profile SET biography = repeat('🎨', 5000);
+    SELECT updated_at INTO STRICT original FROM public.artist_profile;
+    SELECT updated_at INTO STRICT advanced FROM public.update_artist_profile(
+        'Studio Test', repeat('🎨', 5000), original);
     BEGIN
-        UPDATE public.artist_profile SET biography = repeat('x', 5001);
+        PERFORM public.update_artist_profile('Studio Test', repeat('x', 5001), advanced);
         RAISE EXCEPTION 'Overlong biography accepted';
     EXCEPTION WHEN check_violation THEN NULL;
     END;
-    UPDATE public.artist_profile SET biography = '';
-    SELECT updated_at INTO STRICT original FROM public.artist_profile;
-    UPDATE public.artist_profile SET biography = E'First paragraph.\n\nSecond paragraph.'
-      WHERE singleton AND updated_at = original RETURNING updated_at INTO STRICT advanced;
+    SELECT updated_at INTO STRICT original FROM public.update_artist_profile(
+        'Studio Test', '', advanced) WHERE biography = '';
+    SELECT updated_at INTO STRICT advanced FROM public.update_artist_profile(
+        'Studio Test', E'First paragraph.\n\nSecond paragraph.', original)
+        WHERE display_name = 'Studio Test' AND biography = E'First paragraph.\n\nSecond paragraph.';
     IF advanced <= original THEN RAISE EXCEPTION 'Version did not advance'; END IF;
 
     IF current_setting('gallery_test.second_artist') = current_setting('gallery_test.artist_id') THEN
@@ -312,11 +348,10 @@ BEGIN
         'sub', current_setting('gallery_test.second_artist'), 'role', 'authenticated'
     )::text, true);
     IF public.is_artist() IS DISTINCT FROM TRUE THEN RAISE EXCEPTION 'Second session denied'; END IF;
-    UPDATE public.artist_profile SET display_name = 'Stale edit'
-      WHERE singleton AND updated_at = original;
+    PERFORM public.update_artist_profile('Stale edit', 'Stale biography', original);
     IF FOUND THEN RAISE EXCEPTION 'Stale edit overwrote first edit'; END IF;
-    UPDATE public.artist_profile SET display_name = 'Reviewed edit'
-      WHERE singleton AND updated_at = advanced AND biography = E'First paragraph.\n\nSecond paragraph.';
+    PERFORM public.update_artist_profile('Reviewed edit',
+        E'First paragraph.\n\nSecond paragraph.', advanced);
     IF NOT FOUND THEN RAISE EXCEPTION 'Reviewed edit failed'; END IF;
     RAISE NOTICE 'PASS: Profile version checks';
 END $$;
