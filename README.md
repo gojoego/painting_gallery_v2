@@ -109,9 +109,13 @@ See the [Fly.io deployment and rollback guide](docs/fly-deployment.md).
 ## Shared artist profile
 
 Sign in at `/admin`, choose **Artist profile**, edit **Display name** and
+**Biography**, then
 select **Save changes**. The name appears across the gallery and in page
 metadata. Whitespace is collapsed and the limit is 80 characters. Both
-authorized artists manage the same name independently of account names.
+authorized artists manage the same profile independently of account names.
+The public About page displays the biography as plain text up to 5,000
+characters. Paragraph breaks are preserved. Clear the field and save to
+omit the biography. Both fields share a single version and save together.
 
 After migrations 001 and 002, open `neon psql development` from the project
 root. For a database that has not yet received the profile migration, run
@@ -121,18 +125,20 @@ the following once in psql.
 \set ON_ERROR_STOP on
 \i neon/migrations/202612170001_artist_profile.sql
 \i neon/migrations/202612170002_profile_version.sql
+\i neon/migrations/202612170003_artist_biography.sql
+\i neon/migrations/202612180001_versioned_profile_update.sql
 \i neon/tests/rls.sql
 ```
 
 The migration seeds Jane Doe. Anonymous and authenticated users can read
 the single public row. Only authenticated users passing `public.is_artist()`
-can update its display name. The version trigger advances updated_at on each write. Application
+can update its display name and biography. The version trigger advances updated_at on each write. Application
 roles cannot insert or delete rows. No account grants change.
 
-If the profile table already exists, apply only the pending version migration.
+If the profile table already exists, apply only migrations that are still pending.
 Each save compares the original timestamp with the stored version. If the
 profile changed, copy any text you want to keep and reload the saved profile
-before editing again. If confirmation fails, check the saved name first.
+before editing again. If confirmation fails, check both saved fields first.
 
 ### Development checks
 
@@ -140,7 +146,9 @@ With the app running locally, try a blank name and a name over 80 characters.
 Verify that each error retains the input. Save a distinct name with extra
 spaces, refresh the editor and confirm the normalized value. Sign out and
 run `node tests/profile-smoke.mjs "Saved Name"` with the actual normalized
-name. This checks public pages, a linked artwork when available, a repeat
+name. Set `EXPECTED_BIOGRAPHY` to the saved plain text to verify the About
+page, or set it to an empty string to check omission. Use synthetic examples
+for edit tests. This checks public pages, a linked artwork when available, a repeat
 request and signed-out admin redirects. Verify the second artist sees the
 same name and a non-artist cannot edit it. Restore the original name and
 repeat the public checks. Run the painting workflow above as well.
@@ -151,6 +159,18 @@ Before deploying this version, verify the production project, branch and
 database in Neon. Check that migrations 001 and 002 are already present
 and check which profile migrations have run. In the production SQL editor,
 apply each pending profile migration once in the order above, including
-`202612170002_profile_version.sql`. Confirm one row with `SELECT * FROM public.artist_profile;` and verify
+`202612170002_profile_version.sql` and `202612170003_artist_biography.sql`.
+Apply `202612180001_versioned_profile_update.sql` last as the table owner.
+It removes direct updates and requires `public.update_artist_profile` for saves.
+The currently deployed editor writes directly and cannot save after this step.
+The new editor cannot save before the function exists. Pause editing, apply
+the migration, verify the Data API exposes the function, then release the
+new editor and reopen the form before saving. Public reads remain available.
+Rolling back to the old editor leaves saves disabled. Keep editing paused
+until a function-compatible release is restored.
+
+The biography migration initializes the existing row with the prior generic
+About text. Never reapply it. Confirm one row with
+`SELECT count(*) FROM public.artist_profile;` and verify
 public Data API access before releasing the app. The editor requires this
 row at runtime. Keep the regression suite on development only.

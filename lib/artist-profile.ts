@@ -11,8 +11,8 @@ export const artistProfile = cache(async (): Promise<ProfileRow> => {
     throw new Error('Artist profile service is not configured.');
   }
   const { data, error } = await publicDb().from('artist_profile')
-    .select('display_name,updated_at').eq('singleton', true).single();
-  if (error || !data?.display_name || !data.updated_at) throw new Error('Unable to load artist profile.');
+    .select('display_name,biography,updated_at').eq('singleton', true).single();
+  if (error || !data?.display_name || typeof data.biography !== 'string' || !data.updated_at) throw new Error('Unable to load artist profile.');
   return data;
 });
 
@@ -21,19 +21,20 @@ export const publicProfile = cache(async () => {
   return profilePresentation(artistProfile);
 });
 
-export async function updateArtistProfile(value: string, version: string) {
+export async function updateArtistProfile(value: string, version: string, biography: unknown) {
   const db = await requireArtist();
-  return saveVersion(value, version, async (name, expected) => {
-    const { data, error } = await db.from('artist_profile')
-      .update({ display_name: name })
-      .eq('singleton', true).eq('updated_at', expected)
-      .select('display_name,updated_at');
+  return saveVersion(value, version, biography, async (fields, expected) => {
+    const { data, error } = await db.rpc('update_artist_profile', {
+      p_display_name: fields.display_name,
+      p_biography: fields.biography,
+      p_expected_version: expected,
+    });
     if (error || !data) throw new Error('Unconfirmed profile update.');
     return data;
   }, async () => {
     const { data, error } = await db.from('artist_profile')
-      .select('display_name').eq('singleton', true).single();
+      .select('display_name,biography').eq('singleton', true).single();
     if (error || !data) throw new Error('Unable to read current profile.');
-    return data.display_name;
+    return data;
   });
 }
