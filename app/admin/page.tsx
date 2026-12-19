@@ -18,6 +18,14 @@ export default async function Admin() {
     .order('created_at', { ascending: false }).order('id', { ascending: true });
   if (error) throw new Error('Unable to load paintings. Please try again.');
 
+  const paintings = data ?? [];
+  const summary = [
+    ['Total paintings', paintings.length],
+    ['Published', paintings.filter(p => p.visibility === 'published').length],
+    ['Available', paintings.filter(p => p.availability === 'available').length],
+    ['Sold', paintings.filter(p => p.availability === 'sold').length],
+  ] as const;
+
   return (
     <section className="page-section">
       <div className="mb-3 flex items-center justify-between gap-3">
@@ -38,9 +46,17 @@ export default async function Admin() {
         <h1 className="mb-0!">Your paintings</h1>
         <form action={signOut}><Button variant="outline">Sign out</Button></form>
       </div>
+      <dl aria-label="Collection summary" className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {summary.map(([label, count]) => (
+          <div key={label} className="rounded-md border border-[#deded5] bg-[#f0efe9] px-4 py-3">
+            <dt className="text-sm">{label}</dt>
+            <dd className="mt-1 font-serif text-3xl">{count}</dd>
+          </div>
+        ))}
+      </dl>
       <ArtworkView
         create={<form action={createDraft}><Button>＋ Create a painting</Button></form>}
-        items={(data ?? []).map((p: Omit<Artwork, 'title'> & { title: string | null; photo_path: string | null }) => ({
+        items={paintings.map((p: Omit<Artwork, 'title'> & { title: string | null; photo_path: string | null }) => ({
           id: p.id,
           title: titleOf(p),
           medium: p.medium,
