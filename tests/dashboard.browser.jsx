@@ -1,0 +1,114 @@
+import { createRoot } from 'react-dom/client';
+import Admin from '../app/admin/page';
+
+const tick = () => new Promise(resolve => setTimeout(resolve, 60));
+function check(value, message) {
+  if (!value) throw new Error(message);
+}
+const paintings = [
+  { id: 'tall', photo_path: 'private-a', title: 'W'.repeat(200), visibility: 'hidden', availability: 'sold' },
+  { id: 'wide', photo_path: 'private-b', title: 'Landscape', visibility: 'published', availability: 'available' },
+  { id: 'blank', title: null, visibility: 'draft', availability: 'available' },
+];
+let queries = 0;
+let rows = paintings;
+window.created = window.exited = 0;
+const root = createRoot(document.querySelector('main'));
+const buttons = () => [...document.querySelectorAll('[role=group] button')];
+const links = () => [...document.querySelectorAll('a[href^="/admin/paintings/"]')];
+
+function selected(index) {
+  check(buttons().length === 2 && buttons().every((button, i) =>
+    button.getAttribute('aria-pressed') === String(i === index) && button.tabIndex === 0
+    && button.textContent === ['Grid', 'List'][i]), 'accessible selected state ' + index);
+  check(document.querySelector(index ? '.admin-list' : '.studio-grid'), 'layout ' + index);
+}
+
+async function choose(index) {
+  const button = buttons()[index];
+  button.focus();
+  button.click();
+  await tick();
+  selected(index);
+  check(document.activeElement === button, 'focus retained');
+}
+
+async function run() {
+  const denied = new Error('denied');
+  window.artist = () => { throw denied; };
+  check(await Admin().catch(error => error) === denied, 'artist guard');
+  window.artist = () => ({
+    from(table) { check(table === 'paintings', 'collection'); return this; },
+    select() { return this; },
+    order(column, options) {
+      check(column === 'created_at' && options.ascending === false, 'creation order');
+      queries++;
+      return { data: rows };
+    },
+  });
+  async function render(key) {
+    const page = await Admin();
+    root.render(<div key={key}>{page}</div>);
+    await tick();
+  }
+  await render('initial');
+  if (!sessionStorage.getItem('reloaded')) {
+    selected(0);
+    await choose(1);
+    sessionStorage.setItem('reloaded', 'yes');
+    location.reload();
+    return;
+  }
+  selected(1);
+  const cards = links();
+  check(cards.length === 3 && document.querySelector('a[href="/admin/profile"]'), 'profile and paintings');
+  for (const [i, painting] of paintings.entries()) {
+    const card = cards[i];
+    check(card.pathname === '/admin/paintings/' + painting.id && card.tabIndex === 0, 'editor link');
+    check(card.textContent.includes(painting.title ?? 'Untitled') && card.textContent.includes(painting.visibility)
+      && card.textContent.toLowerCase().includes(painting.availability), 'painting details');
+    if (painting.photo_path) {
+      const img = card.querySelector('img');
+      await img.decode();
+      check(img.getAttribute('src') === '/artwork/' + painting.id, 'authorized route');
+    } else check(card.textContent.includes('No photo'), 'placeholder');
+  }
+  for (const [width, columns] of [[1280, 4], [800, 3], [451, 2], [390, 2], [320, 1]]) {
+    window.frameElement.style.width = width + 'px';
+    await tick();
+    for (const view of [0, 1]) {
+      await choose(view);
+      check(innerWidth === width && document.documentElement.scrollWidth <= width, 'overflow ' + width + '/' + view);
+      if (!view) check(getComputedStyle(cards[0].parentElement).gridTemplateColumns.split(' ').length === columns, 'columns ' + width);
+      check(links().every((card, i) => card === cards[i]), 'stable links');
+      for (const img of document.images) check(getComputedStyle(img).objectFit === 'contain', 'full image');
+    }
+  }
+  const tabOrder = [...document.querySelectorAll('a[href], button')];
+  const start = tabOrder.indexOf(buttons()[0]);
+  check(tabOrder[start + 1] === buttons()[1] && tabOrder[start + 2] === cards[0], 'selector to editor tab order');
+  for (const target of [...buttons(), ...cards]) {
+    target.focus();
+    check(document.activeElement === target && target.tabIndex === 0, 'keyboard focus');
+  }
+  check(queries === 1, 'view changes fetched data');
+  for (const button of document.querySelectorAll('form button')) button.click();
+  await tick();
+  check(window.created === 1 && window.exited === 1, 'create and sign out');
+  localStorage.setItem('studio.artworkView', 'invalid');
+  await render('invalid');
+  selected(0);
+  Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } });
+  await render('blocked');
+  selected(0);
+  await choose(1);
+  rows = [];
+  await render('empty');
+  check(!links().length && document.querySelector('.empty-state') && document.body.textContent.includes('Create a painting'), 'empty');
+  await choose(1);
+  check(document.querySelector('.empty-state'), 'empty list');
+  return 'PASS';
+}
+run().catch(error => error.message).then(status => {
+  if (status) fetch('/result?status=' + encodeURIComponent(status));
+});
