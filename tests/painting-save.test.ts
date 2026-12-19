@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createRequire, Module } from 'node:module';
 import sharp from 'sharp';
+import config from '../next.config';
+import { maxPhotoBytes, photoSizeError } from '../lib/painting-upload';
 
 // This test file runs in its own Node test process. Substitute only external
 // boundaries so the real server action, schema and Sharp processing run.
@@ -95,7 +97,28 @@ test('painting saves authorize, validate and reconcile replacement photos', asyn
   assert.deepEqual(events, []);
 
   const png = await sharp({ create: { width: 4, height: 3, channels: 3, background: 'blue' } }).png().toBuffer();
-  form.set('photo', new File([new Uint8Array(png)], 'test.png', { type: 'image/png' }));
+  assert.equal(maxPhotoBytes, 4 * 1024 ** 2);
+  const paddedPhoto = (size: number) => new File(
+    [new Uint8Array(png), new Uint8Array(size - png.length)],
+    'a'.repeat(251) + '.png', { type: 'image/png' },
+  );
+  form.set('photo', paddedPhoto(maxPhotoBytes + 1));
+  assert.equal((await save()).error, photoSizeError);
+  assert.deepEqual(events, []);
+  form.set('photo', paddedPhoto(maxPhotoBytes));
+  form.set('title', '画'.repeat(200));
+  form.set('medium', '画'.repeat(200));
+  form.set('description', '画'.repeat(5000));
+  for (const key of ['width', 'height', 'depth']) form.set(key, '10000');
+  form.set('price', '9999999.99');
+  form.set('availability', 'available');
+
+  // Include React's action arguments, multipart headers and boundaries.
+  const { encodeReply } = load('next/dist/compiled/react-server-dom-webpack/client.node');
+  const body = await encodeReply([id, {}, form]);
+  const size = (await new Response(body).arrayBuffer()).byteLength;
+  const limit = config.experimental?.serverActions?.bodySizeLimit;
+  assert.ok(typeof limit === 'number' && size > maxPhotoBytes && size <= limit && limit <= 4_500_000);
   assert.match((await save()).success!, /published/);
   assert.equal((await sharp(bytes).metadata()).format, 'webp');
   assert.deepEqual(events.splice(0), ['upload', 'update', 'refresh']);

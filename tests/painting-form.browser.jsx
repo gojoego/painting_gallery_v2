@@ -53,9 +53,6 @@ async function run() {
   await failure('draft', 'Invalid price');
   field('price').value = input.price = '2.34';
   await failure('published', 'Missing photo');
-  painting = { ...painting, photo_path: 'old.webp' };
-  render();
-  await tick();
   const saved = () => form.querySelector('img[src^="/artwork/"]');
   const preview = () => form.querySelector('img[src^="blob:"]');
   const button = text => [...form.querySelectorAll('button')].find(b => b.textContent === text);
@@ -81,16 +78,40 @@ async function run() {
   const canvas = document.createElement('canvas');
   canvas.width = 3;
   canvas.height = 2;
+  const png = Uint8Array.from(atob(canvas.toDataURL().split(',')[1]), c => c.charCodeAt(0));
+  for (const size of [3 * 1024 ** 2 + 1, 4 * 1024 ** 2]) {
+    const photo = new File([png, new Uint8Array(size - png.length)], 'canvas.png', { type: 'image/png' });
+    await select(photo);
+    check(preview() && !saved() && form.textContent.includes('Selected image (unsaved)'), 'new selection');
+    check(button('Change image') && !button('Cancel replacement'), 'new image controls');
+    button('Remove selection').click();
+    await tick();
+    check(!preview() && button('Choose image'), 'remove new selection');
+  }
+  painting = { ...painting, photo_path: 'old.webp' };
+  render();
+  await tick();
+  const mobile = Number(new URLSearchParams(location.search).get('width')) < 800;
+  check(matchMedia('(max-width: 800px)').matches === mobile, 'viewport');
   let file;
   let url;
   for (const format of ['JPEG', 'PNG', 'WebP']) {
     const type = 'image/' + format.toLowerCase();
     const bytes = Uint8Array.from(atob(canvas.toDataURL(type).split(',')[1]), c => c.charCodeAt(0));
-    const filename = '<strong data-filename-probe>sample&.' + format.toLowerCase();
+    const filename = '<strong data-filename-probe>sample&' + 'W'.repeat(190) + '.' + format.toLowerCase();
     file = new File([bytes], filename, { type });
     await select(file);
     check(form.querySelector('bdi')?.textContent === filename, 'filename displayed literally');
     check(!form.querySelector('[data-filename-probe]'), 'filename created an HTML element');
+    const name = form.querySelector('bdi');
+    check(name.title === filename && name.scrollWidth > name.clientWidth &&
+      getComputedStyle(name).textOverflow === 'ellipsis', 'long filename');
+    check(name.nextElementSibling.getBoundingClientRect().top >= name.getBoundingClientRect().bottom &&
+      document.documentElement.scrollWidth <= innerWidth, 'metadata layout');
+    for (const image of [saved(), preview()]) {
+      const style = getComputedStyle(image);
+      check(style.objectFit === 'contain' && parseFloat(style.maxHeight) <= (mobile ? 260 : 320), 'canvas fit');
+    }
     check(!url || revoked.has(url), 'changed URL');
     check(button('Change image') && form.textContent.includes('Replacement image (unsaved)'), 'replacement');
     check(form.textContent.includes(format + ' · ' + file.size + ' B'), 'metadata');
@@ -110,7 +131,12 @@ async function run() {
     [new File(['gif'], 'sample.gif', { type: 'image/gif' }), 'Use a JPEG'],
     [new File([new Uint8Array(4 * 1024 ** 2 + 1)], 'large.png', { type: 'image/png' }), 'up to 4 MiB'],
   ]) {
+    const count = sources.size;
     await select(invalid);
+    check(sources.size === count && form.textContent.includes('Rejected image') &&
+      !form.textContent.includes('Replacement image (unsaved)'), 'rejected state');
+    check(button('Cancel replacement') && button('Change image').getAttribute('aria-describedby').includes('photo-error')
+      && form.querySelector('#photo-error').textContent.includes('Change image'), 'recovery');
     check(!preview() && form.querySelector('[role=alert]').textContent.includes(message), 'invalid selection');
     submit('draft');
     await tick();
