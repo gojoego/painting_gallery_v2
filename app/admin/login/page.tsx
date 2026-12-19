@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { adminMetadata } from '@/lib/page-metadata';
 
 import { LoginForm } from './login-form';
@@ -16,7 +17,7 @@ const configured = () =>
 export default async function Login({
   searchParams,
 }: {
-  readonly searchParams: Promise<{ denied?: string }>;
+  readonly searchParams: Promise<{ denied?: string; reset?: string }>;
 }) {
   const params = await searchParams;
 
@@ -27,7 +28,11 @@ export default async function Login({
       <p>Sign in to manage your paintings.</p>
 
       {configured() ? (
-        <LoginForm />
+        <>
+          {params.reset === '1' && <p role="status" className="success-message">Password reset. Sign in with your new password.</p>}
+          <LoginForm />
+          <Link className="text-link" href="/admin/recover">Forgot password?</Link>
+        </>
       ) : (
         <p className="notice">
           Connect Neon to open your studio. See README.md for
