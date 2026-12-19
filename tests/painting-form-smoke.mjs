@@ -1,7 +1,9 @@
 // Run from the repository root with CHROME set to a Chromium executable.
 // Bundle only the client editor with a simulated server action, using tsx's esbuild.
 import { createRequire } from 'node:module';
-import { execFileSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -32,15 +34,37 @@ try {
   const { css } = await postcss([tailwind()]).process(readFileSync(from, 'utf8'), { from });
   writeFileSync(join(dir, 'editor.css'), css);
   writeFileSync(join(dir, 'index.html'),
-    '<!doctype html><link rel="stylesheet" href="editor.css"><body><div class="page-section editor"></div><script src="editor.js"></script>');
+    '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="editor.css"><body><div class="page-section editor"></div><script src="editor.js"></script>');
   for (const width of [1280, 390]) {
-    const output = execFileSync(process.env.CHROME || 'chromium', [
+    // Real time lets native decoders and encoders finish independently of JS timers.
+    const server = createServer((request, response) => {
+      const path = request.url.split('?')[0];
+      if (path === '/result') {
+        response.end();
+        server.emit('result', new URL(request.url, 'http://localhost').searchParams.get('status'));
+      } else if (['/index.html', '/editor.js', '/editor.css'].includes(path)) {
+        response.setHeader('Content-Type', { html: 'text/html', css: 'text/css', js: 'text/javascript' }[path.split('.')[1]]);
+        response.end(readFileSync(join(dir, path)));
+      } else {
+        response.writeHead(404).end();
+      }
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const browser = spawn(process.env.CHROME || 'chromium', [
       '--headless', '--disable-background-networking', '--no-first-run',
-      '--window-size=' + width + ',900',
-      '--user-data-dir=' + join(dir, 'browser-' + width), '--virtual-time-budget=5000',
-      '--dump-dom', 'file://' + join(dir, 'index.html') + '?width=' + width,
-    ], { encoding: 'utf8', timeout: 30000 });
-    assert.equal(output.match(/<title>(.*?)<\/title>/)?.[1], 'PASS');
+      '--window-size=' + width + ',900', '--user-data-dir=' + join(dir, 'browser-' + width),
+      'http://127.0.0.1:' + server.address().port + '/index.html?width=' + width,
+    ], { stdio: 'ignore' });
+    try {
+      const [status] = await once(server, 'result', { signal: AbortSignal.timeout(30000) });
+      assert.equal(status, 'PASS');
+    } finally {
+      server.close();
+      const closed = once(browser, 'close');
+      browser.kill();
+      await closed;
+    }
     console.log('Passed painting form checks at window width', width);
   }
 } finally {

@@ -72,6 +72,8 @@ async function run() {
     field('photo').files = transfer.files;
     field('photo').dispatchEvent(new Event('change', { bubbles: true }));
     await tick();
+    for (let i = 0; i < 500 && form.textContent.includes('Preparing image...'); i++) await tick();
+    check(!form.textContent.includes('Preparing image...'), 'preparation timeout');
   }
 
   check(button('Choose image') && field('photo').hidden, 'custom picker');
@@ -129,7 +131,7 @@ async function run() {
   check(preview() && field('photo').files[0] === file, 'reselect');
   for (const [invalid, message] of [
     [new File(['gif'], 'sample.gif', { type: 'image/gif' }), 'Use a JPEG'],
-    [new File([new Uint8Array(4 * 1024 ** 2 + 1)], 'large.png', { type: 'image/png' }), 'up to 4 MiB'],
+    [new File([new Uint8Array(20 * 1024 ** 2 + 1)], 'large.png', { type: 'image/png' }), 'up to 20 MiB'],
   ]) {
     const count = sources.size;
     await select(invalid);
@@ -164,4 +166,5 @@ async function run() {
   check(!form.querySelector('[role=status]'), 'stale success');
   document.title = 'PASS';
 }
-run().catch(error => { document.title = error.message; });
+run().catch(error => { document.title = error.message; })
+  .finally(() => fetch('/result?status=' + encodeURIComponent(document.title)));

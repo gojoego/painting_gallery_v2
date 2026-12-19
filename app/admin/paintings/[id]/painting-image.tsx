@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 import { type DragEvent, useEffect, useRef, useState } from 'react';
 import { maxPhotoBytes, photoSizeError, photoSizeLimit } from '@/lib/painting-upload';
+import { preparePhoto, PhotoError, originalLimit } from '@/lib/prepare-painting-photo';
 import { Button } from '@/components/ui/button';
 import { type Painting, titleOf } from '@/lib/painting';
 
@@ -10,9 +11,10 @@ const formats = new Map([
   ['image/webp', 'WebP'],
 ]);
 
-export function photoError(file: File) {
+export function photoError(file: File, original = false) {
   if (!file.size) return 'Choose a non-empty image.';
   if (!formats.has(file.type)) return 'Use a JPEG, PNG, or WebP photo.';
+  if (original) return file.size > originalLimit ? 'Choose an original up to 20 MiB.' : undefined;
   if (file.size > maxPhotoBytes) return photoSizeError;
 }
 
@@ -22,7 +24,7 @@ function fileSize(bytes: number) {
   return `${(bytes / 1024 ** 2).toFixed(1)} MiB`;
 }
 
-function Preview({ file }: { file: File }) {
+function Preview({ file, reject }: { file: File; reject: () => void }) {
   const image = useRef<HTMLImageElement>(null);
   useEffect(() => {
     const url = URL.createObjectURL(file);
@@ -30,19 +32,32 @@ function Preview({ file }: { file: File }) {
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
-  return <img ref={image} className="editor-preview" alt="Preview of selected image" />;
+  return <img ref={image} onError={reject} className="editor-preview" alt="Preview of selected image" />;
 }
 
-export function PaintingImage({ painting }: { painting: Painting }) {
+function attach(control: HTMLInputElement, file: File) {
+  const transfer = new DataTransfer();
+  transfer.items.add(file);
+  control.files = transfer.files;
+}
+
+export function PaintingImage({ painting, setBlocked }: {
+  painting: Painting;
+  setBlocked: (blocked: boolean) => void;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const choose = useRef<HTMLButtonElement>(null);
   const [file, setFile] = useState<File>();
 
   const [dragging, setDragging] = useState(false);
   const [dropError, setDropError] = useState('');
-  const error = file && photoError(file);
+  const [error, setError] = useState('');
+  const [ready, setReady] = useState<File>();
+  const job = useRef<AbortController | null>(null);
+  useEffect(() => () => job.current?.abort(), []);
   const cancelLabel = painting.photo_path ? 'Cancel replacement' : 'Remove selection';
   const selectionLabel = error ? 'Rejected image'
+    : !ready ? 'Preparing image...'
     : painting.photo_path ? 'Replacement image (unsaved)' : 'Selected image (unsaved)';
 
   function drop(event: DragEvent<HTMLDivElement>) {
@@ -59,23 +74,52 @@ export function PaintingImage({ painting }: { painting: Painting }) {
     control.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
-  function select(control: HTMLInputElement) {
+  function reset() {
+    job.current?.abort();
+    input.current!.value = '';
+    setDropError('');
+    setError('');
+    setFile(undefined);
+    setReady(undefined);
+    setBlocked(false);
+  }
+
+  function reject(message: string) {
+    input.current!.value = '';
+    setReady(undefined);
+    setError(message);
+    setBlocked(true);
+  }
+
+  async function select(control: HTMLInputElement) {
     const next = control.files?.[0];
-    if (next) {
-      setDropError('');
-      setFile(next);
-    } else if (file) {
-      // Some pickers report cancellation as an empty change.
-      const previous = new DataTransfer();
-      previous.items.add(file);
-      control.files = previous.files;
+    if (!next) {
+      if (ready) attach(control, ready);
+      return;
+    }
+    reset();
+    setFile(next);
+    setBlocked(true);
+    const problem = photoError(next, true);
+    if (problem) return reject(problem);
+
+    const task = new AbortController();
+    job.current = task;
+    try {
+      const result = await preparePhoto(next, task.signal);
+      if (task.signal.aborted) return;
+      attach(control, result);
+      setReady(result);
+      setBlocked(false);
+    } catch (cause) {
+      if (!task.signal.aborted) {
+        reject(cause instanceof PhotoError ? cause.message : 'Unable to prepare this image. Try a smaller copy.');
+      }
     }
   }
 
   function remove() {
-    input.current!.value = '';
-    setDropError('');
-    setFile(undefined);
+    reset();
     choose.current?.focus();
   }
 
@@ -109,19 +153,22 @@ export function PaintingImage({ painting }: { painting: Painting }) {
         </div>
         {dropError && <p role="alert" className="error-message">{dropError}</p>}
       </div>
-      <p id="photo-help"  className="muted">One JPEG, PNG, or WebP, up to {photoSizeLimit}. The full canvas is always shown. Photos stay private until published.</p>
+      <p id="photo-help" className="muted">One JPEG, PNG, or WebP, up to 20 MiB and 40 megapixels. Images over {photoSizeLimit} are optimized here before upload. Photos stay private until published.</p>
       <div aria-live="polite">
         {file && <>
           <h3>{selectionLabel}</h3>
           <p className="mb-3">
             <bdi className="block truncate" title={file.name}>{file.name}</bdi>
             <span>{formats.get(file.type) ?? 'Unsupported format'} · {fileSize(file.size)}</span>
+            {ready && ready !== file && <span className="block">
+              Optimized: {formats.get(ready.type)} · {fileSize(ready.size)}
+            </span>}
           </p>
           {error ? (
             <p id="photo-error" role="alert" className="error-message">
               {error} Choose “Change image” to try again or “{cancelLabel}” to discard this file.
             </p>
-          ) : <Preview file={file} />}
+          ) : ready && <Preview file={ready} reject={() => reject('Cannot display this image.')} />}
         </>}
       </div>
     </div>

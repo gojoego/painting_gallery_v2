@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 type Result = ActionState & { revision: number; visibility?: string };
 
 export function PaintingForm({ painting: p }: { painting: Painting }) {
+  const [blocked, setBlocked] = useState(false);
   const [edited, setEdited] = useState(false);
   const [state, action, pending] = useActionState(
     async (previous: Result, form: FormData): Promise<Result> => {
@@ -30,10 +31,11 @@ export function PaintingForm({ painting: p }: { painting: Painting }) {
     // React resets uncontrolled fields even when an action returns an error.
     // Keep the original DOM (including FileList) until a confirmed save.
     <form action={action} className="admin-form" onReset={event => event.preventDefault()}
+      onSubmit={event => { if (blocked) event.preventDefault(); }}
       onChange={() => setEdited(true)}>
       <fieldset key={state.revision} disabled={pending}>
         <div className="editor-grid">
-          <PaintingImage painting={p} />
+          <PaintingImage painting={p} setBlocked={setBlocked} />
           <div>
             <h2>The details</h2>
             <label>Title <span>(optional)</span>
@@ -67,9 +69,9 @@ export function PaintingForm({ painting: p }: { painting: Painting }) {
           </div>
         </div>
         <div className="editor-actions">
-          <Button name="visibility" value="draft" variant="outline">Save draft</Button>
-          <Button name="visibility" value="hidden" variant="outline">Save & hide</Button>
-          <Button name="visibility" value="published">Save & publish</Button>
+          <Button disabled={blocked} name="visibility" value="draft" variant="outline">Save draft</Button>
+          <Button disabled={blocked} name="visibility" value="hidden" variant="outline">Save & hide</Button>
+          <Button disabled={blocked} name="visibility" value="published">Save & publish</Button>
         </div>
       </fieldset>
       <div aria-live="polite">

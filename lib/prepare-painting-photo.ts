@@ -2,6 +2,7 @@ import { maxPhotoBytes } from './painting-upload';
 
 export const originalLimit = 20 * 1024 ** 2;
 const pixelLimit = 40_000_000;
+export class PhotoError extends Error {}
 const invalid = 'Cannot read this image. Choose a valid JPEG, PNG, or WebP.';
 
 // Read dimensions before allocating a decoded bitmap. Fail closed on unfamiliar
@@ -39,23 +40,23 @@ function dimensions(data: DataView, type: string) {
       return [(little(24) & 0xffffff) + 1, (little(26) >>> 8) + 1];
     }
   }
-  throw new Error(invalid);
+  throw new PhotoError(invalid);
 }
 
 function checkSize(width: number, height: number) {
-  if (!width || !height) throw new Error(invalid);
-  if (width * height > pixelLimit) throw new Error('Choose an image of 40 megapixels or less.');
+  if (!width || !height) throw new PhotoError(invalid);
+  if (width * height > pixelLimit) throw new PhotoError('Choose an image of 40 megapixels or less.');
 }
 
 async function prepare(file: File, signal: AbortSignal) {
   signal.throwIfAborted();
-  if (file.size > originalLimit) throw new Error('Choose an original up to 20 MiB.');
+  if (file.size > originalLimit) throw new PhotoError('Choose an original up to 20 MiB.');
   const header = await file.slice(0, 1024 ** 2).arrayBuffer();
   let size;
   try {
     size = dimensions(new DataView(header), file.type);
   } catch {
-    throw new Error(invalid);
+    throw new PhotoError(invalid);
   }
   checkSize(size[0], size[1]);
   signal.throwIfAborted();
@@ -72,7 +73,7 @@ async function prepare(file: File, signal: AbortSignal) {
       canvas.width = Math.max(1, Math.round(width * scale));
       canvas.height = Math.max(1, Math.round(height * scale));
       const context = canvas.getContext('2d', { colorSpace: 'srgb' });
-      if (!context) throw new Error(invalid);
+      if (!context) throw new PhotoError(invalid);
       context.imageSmoothingQuality = 'high';
       context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     } finally {
@@ -90,7 +91,7 @@ async function prepare(file: File, signal: AbortSignal) {
       }
       if (blob.type === 'image/png') break;
     }
-    throw new Error('Could not keep this image within 4 MiB at high quality. Choose a smaller copy.');
+    throw new PhotoError('Could not keep this image within 4 MiB at high quality. Choose a smaller copy.');
   } finally {
     canvas.width = canvas.height = 0;
   }
