@@ -1,4 +1,6 @@
 import { createRoot } from 'react-dom/client';
+import { ProfileForm } from '../app/admin/profile/profile-form';
+import { PasswordForm } from '../app/admin/profile/password-form';
 import { PaintingForm } from '../app/admin/paintings/[id]/painting-form';
 import { paintingSchema, canPublish } from '../lib/painting';
 
@@ -32,11 +34,83 @@ window.save = async (_, previous, form) => {
   return { success: 'Saved' };
 };
 
+function guarded() {
+  return !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+}
+
+async function edit(field, value) {
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value').set.call(field, value);
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+  await tick();
+}
+
+async function checkProfile() {
+  let saved = false;
+  window.profile = async (previous, form) => ({
+    version: 'test', value: form.get('display_name'), biography: form.get('biography'),
+    saved, error: saved ? undefined : 'Save failed',
+  });
+  root.render(<><ProfileForm name="Studio" biography="" version="test" /><PasswordForm /></>);
+  await tick();
+  const [profile, security] = document.forms;
+  const name = profile.elements.namedItem('display_name');
+  const bio = profile.elements.namedItem('biography');
+  check(!guarded(), 'stale editor listener');
+  await edit(name, 'Draft');
+  check(guarded(), 'profile name dirty');
+  await edit(name, 'Studio');
+  check(!guarded(), 'profile name restored');
+  await edit(bio, 'New biography');
+  profile.requestSubmit();
+  await tick();
+  check(guarded() && bio.value === 'New biography', 'profile failure');
+  const passwords = [...security.querySelectorAll('input')];
+  const toggle = security.querySelector('button[type=button]');
+  toggle.click();
+  await tick();
+  check(passwords[0].type === 'text', 'show current password');
+  toggle.click();
+  await tick();
+  check(passwords[0].type === 'password', 'hide current password');
+  for (const field of passwords) field.value = crypto.randomUUID();
+  security.requestSubmit();
+  await tick();
+  check([...security.querySelectorAll('input')].every(field => !field.value), 'password fields cleared');
+  check(guarded() && bio.value === 'New biography', 'password action lost profile edits');
+  saved = true;
+  profile.requestSubmit();
+  await tick();
+  check(!guarded(), 'saved profile');
+  await edit(bio, '');
+  check(guarded(), 'edited after save');
+  await edit(bio, 'New biography');
+  check(!guarded(), 'restored saved biography');
+  await edit(name, 'Discard me');
+  const link = document.createElement('a');
+  link.href = '/discarded';
+  document.body.append(link);
+  link.click();
+  check(document.querySelector('dialog[open]'), 'discard dialog');
+  sessionStorage.setItem('discard-confirmed', 'yes');
+  document.querySelector('dialog button:last-child').click();
+}
+
 async function run() {
   render();
   await tick();
   const form = document.querySelector('form');
   const field = name => form.elements.namedItem(name);
+  await edit(field('title'), 'New title');
+  check(guarded() && form.textContent.includes('Unsaved changes'), 'painting dirty');
+  const link = document.createElement('a');
+  link.href = '/admin';
+  document.body.append(link);
+  link.click();
+  check(form.querySelector('dialog[open]'), 'leave warning');
+  form.querySelector('dialog button').click();
+  check(!form.querySelector('dialog[open]') && field('title').value === 'New title', 'continue editing');
+  await edit(field('title'), '');
+  check(!guarded(), 'painting restored');
   const input = { title: '  New  ', medium: '', description: 'Line one\n\nLine two',
     width: '12.50', height: '24', depth: '', price: '2.345', availability: 'sold' };
   for (const [name, value] of Object.entries(input)) field(name).value = value;
@@ -52,7 +126,9 @@ async function run() {
     check(alert.includes(message) && alert.includes(visibility), 'feedback');
     for (const [name, value] of Object.entries(input)) check(field(name).value === value, name);
   }
+  field('availability').dispatchEvent(new Event('change', { bubbles: true }));
   await failure('draft', 'Invalid price');
+  check(guarded(), 'failed save lost changes');
   field('price').value = input.price = '2.34';
   await failure('published', 'Missing photo');
   const saved = () => form.querySelector('img[src^="/artwork/"]');
@@ -251,7 +327,17 @@ async function run() {
   field('availability').dispatchEvent(new Event('change', { bubbles: true }));
   await tick();
   check(!form.querySelector('[role=status]'), 'stale success');
-  document.title = 'PASS';
+  await tick();
+  check(guarded(), 'availability dirty');
+  field('availability').value = 'sold';
+  field('availability').dispatchEvent(new Event('change', { bubbles: true }));
+  await tick();
+  check(!guarded(), 'saved fields restored');
+  await select(transparent);
+  check(guarded(), 'pending image alone');
+  button('Cancel replacement').click();
+  await tick();
+  check(!guarded(), 'image cancellation restored saved state');
+  await checkProfile();
 }
-run().catch(error => { document.title = error.message; })
-  .finally(() => fetch('/result?status=' + encodeURIComponent(document.title)));
+run().catch(error => fetch('/result?status=' + encodeURIComponent(error.message)));

@@ -20,8 +20,15 @@ const bundle = await build({
       builder.onResolve({ filter: /^\.\.\/\.\.\/actions$/ }, () => ({
         path: 'actions', namespace: 'mock',
       }));
+      builder.onResolve({ filter: /^\.\/(actions|change-password)$/ }, ({ path }) => ({
+        path, namespace: 'mock',
+      }));
       builder.onLoad({ filter: /.*/, namespace: 'mock' }, () => ({
-        contents: 'export const savePainting = (...args) => window.save(...args)',
+        contents: `
+          export const savePainting = (...args) => window.save(...args);
+          export const saveProfile = (...args) => window.profile(...args);
+          export const changePassword = async () => ({ success: 'Password changed' });
+        `,
       }));
     },
   }],
@@ -50,6 +57,11 @@ try {
       if (path === '/photo.jpg') {
         response.setHeader('Content-Type', 'image/jpeg');
         response.end(photo);
+      } else if (path === '/discarded') {
+        response.setHeader('Content-Type', 'text/html');
+        response.end(`<script>
+          fetch('/result?status=' + (sessionStorage.getItem('discard-confirmed') === 'yes' ? 'PASS' : 'unguarded'));
+        </script>`);
       } else if (path === '/measurement') {
         console.log('JPEG bytes', photo.length, 'to', Number(request.url.split('?')[1]));
         response.end();
