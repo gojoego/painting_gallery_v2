@@ -86,8 +86,11 @@ async function run() {
   for (const format of ['JPEG', 'PNG', 'WebP']) {
     const type = 'image/' + format.toLowerCase();
     const bytes = Uint8Array.from(atob(canvas.toDataURL(type).split(',')[1]), c => c.charCodeAt(0));
-    file = new File([bytes], 'sample.' + format.toLowerCase(), { type });
+    const filename = '<strong data-filename-probe>sample&.' + format.toLowerCase();
+    file = new File([bytes], filename, { type });
     await select(file);
+    check(form.querySelector('bdi')?.textContent === filename, 'filename displayed literally');
+    check(!form.querySelector('[data-filename-probe]'), 'filename created an HTML element');
     check(!url || revoked.has(url), 'changed URL');
     check(button('Change image') && form.textContent.includes('Replacement image (unsaved)'), 'replacement');
     check(form.textContent.includes(file.name + ' · ' + format + ' · ' + file.size + ' B'), 'metadata');
