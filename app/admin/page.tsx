@@ -1,4 +1,5 @@
 import { adminMetadata } from '@/lib/page-metadata';
+import { ArtworkView } from './artwork-view';
 import Image from 'next/image';
 import Link from 'next/link';
 import { requireArtist } from '@/lib/db';
@@ -9,33 +10,50 @@ export const dynamic = 'force-dynamic';
 export async function generateMetadata() {
   return adminMetadata('Artist studio');
 }
-export default async function Admin(){const db=await requireArtist();const {data,error}=await db.from('paintings').select('*').order('created_at',{ascending:false});if(error)throw new Error('Unable to load paintings. Please try again.');return <section className="page-section">
-  <div className="mb-3 flex items-center justify-between gap-3">
-    <p className="text-[14px] leading-[1.6] tracking-[2.5px] uppercase">Private Studio</p>
-    <Link
-      href="/admin/profile"
-      className="inline-flex min-h-11 shrink-0 items-center gap-2 text-[16px] font-medium underline-offset-4 hover:underline! focus-visible:underline!"
-    >
-      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"
-        fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className="opacity-75">
-        <circle cx="12" cy="7" r="4" />
-        <path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2" />
-      </svg>
-      Artist profile
-    </Link>
-  </div>
-  <div className="mb-[35px] flex items-center justify-between gap-3">
-    <h1 className="mb-0!">Your paintings</h1>
-    <form action={signOut}><Button variant="outline">Sign out</Button></form>
-  </div>
-  <form action={createDraft}><Button>＋ Create a painting</Button></form><div className="admin-list">{data?.length?data.map((p:Painting)=><Link key={p.id} href={`/admin/paintings/${p.id}`}><span className="admin-list-thumbnail">
-  {p.photo_path ? (
-    <Image
-      src={`/artwork/${p.id}`}
-      alt=""
-      width={64}
-      height={64}
-      unoptimized
-    />
-  ) : 'No photo'}
-</span><strong>{titleOf(p)}</strong><span className="status">{p.visibility}</span><span>{p.availability==='sold'?'Sold':'Available'} ↗</span></Link>):<div className="empty-state"><h2>Your next painting starts here.</h2><p>Create a private draft. Add a photo and dimensions when you’re ready to publish.</p></div>}</div></section>;}
+export default async function Admin() {
+  const db = await requireArtist();
+  const { data, error } = await db.from('paintings').select('*').order('created_at', { ascending: false });
+  if (error) throw new Error('Unable to load paintings. Please try again.');
+
+  return (
+    <section className="page-section">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <p className="text-[14px] leading-[1.6] tracking-[2.5px] uppercase">Private Studio</p>
+        <Link
+          href="/admin/profile"
+          className="inline-flex min-h-11 shrink-0 items-center gap-2 text-[16px] font-medium underline-offset-4 hover:underline! focus-visible:underline!"
+        >
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"
+            fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className="opacity-75">
+            <circle cx="12" cy="7" r="4" />
+            <path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2" />
+          </svg>
+          Artist profile
+        </Link>
+      </div>
+      <div className="mb-[35px] flex flex-wrap items-center justify-between gap-3">
+        <h1 className="mb-0!">Your paintings</h1>
+        <form action={signOut}><Button variant="outline">Sign out</Button></form>
+      </div>
+      <ArtworkView create={<form action={createDraft}><Button>＋ Create a painting</Button></form>}>
+        {data?.length ? data.map((p: Painting) => (
+          <Link key={p.id} href={`/admin/paintings/${p.id}`} prefetch={false}>
+            <span className="admin-list-thumbnail">
+              {p.photo_path ? (
+                <Image src={`/artwork/${p.id}`} alt="" width={64} height={64} unoptimized />
+              ) : 'No photo'}
+            </span>
+            <strong>{titleOf(p)}</strong>
+            <span className="status">{p.visibility}</span>
+            <span>{p.availability === 'sold' ? 'Sold' : 'Available'} <span aria-hidden="true">↗</span></span>
+          </Link>
+        )) : (
+          <div className="empty-state">
+            <h2>Your next painting starts here.</h2>
+            <p>Create a private draft. Add a photo and dimensions when you’re ready to publish.</p>
+          </div>
+        )}
+      </ArtworkView>
+    </section>
+  );
+}
