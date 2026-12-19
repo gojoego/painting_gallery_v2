@@ -12,8 +12,10 @@ const render = () => root.render(<PaintingForm painting={painting} />);
 let accessUnavailable = false;
 let writes = 0;
 let submissions = 0;
+const uploads = [];
 window.save = async (_, previous, form) => {
   submissions++;
+  if (form.get('photo')?.size) uploads.push(form.get('photo'));
   await tick();
   if (accessUnavailable) {
     return { error: 'Could not confirm the save. Check the painting before trying again.' };
@@ -71,6 +73,10 @@ async function run() {
     if (file) transfer.items.add(file);
     field('photo').files = transfer.files;
     field('photo').dispatchEvent(new Event('change', { bubbles: true }));
+    await prepared();
+  }
+
+  async function prepared() {
     await tick();
     for (let i = 0; i < 500 && form.textContent.includes('Preparing image...'); i++) await tick();
     check(!form.textContent.includes('Preparing image...'), 'preparation timeout');
@@ -84,6 +90,7 @@ async function run() {
   for (const size of [3 * 1024 ** 2 + 1, 4 * 1024 ** 2]) {
     const photo = new File([png, new Uint8Array(size - png.length)], 'canvas.png', { type: 'image/png' });
     await select(photo);
+    check(field('photo').files[0] === photo, 'small file changed');
     check(preview() && !saved() && form.textContent.includes('Selected image (unsaved)'), 'new selection');
     check(button('Change image') && !button('Cancel replacement'), 'new image controls');
     button('Remove selection').click();
@@ -129,7 +136,36 @@ async function run() {
   check(saved().src.endsWith('?v=old.webp') && document.activeElement === button('Choose image'), 'saved image and focus');
   await select(file);
   check(preview() && field('photo').files[0] === file, 'reselect');
+  const zone = button('Change image').closest('.border-dashed');
+  async function drag(type, ...files) {
+    const dataTransfer = new DataTransfer();
+    for (const item of files) dataTransfer.items.add(item);
+    if (!files.length) dataTransfer.setData('text/plain', 'text');
+    const event = new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true });
+    zone.dispatchEvent(event);
+    if (type !== 'dragleave') check(event.defaultPrevented, 'navigation');
+    await tick();
+  }
+  await drag('dragover', file);
+  check(zone.textContent.includes('Drop image here'), 'highlight');
+  await drag('dragleave', file);
+  check(!zone.textContent.includes('Drop image here'), 'leave');
+  const entry = DataTransferItem.prototype.webkitGetAsEntry;
+  DataTransferItem.prototype.webkitGetAsEntry = () => ({ isDirectory: true });
+  await drag('drop', file);
+  DataTransferItem.prototype.webkitGetAsEntry = entry;
+  check(zone.textContent.includes('Folders and links'), 'folder');
+  await drag('drop', file, file);
+  check(zone.textContent.includes('one image'), 'multiple files');
+  await drag('drop');
+  check(zone.textContent.includes('Folders and links'), 'non-file');
+  await drag('drop', new File(['gif'], 'test.gif', { type: 'image/gif' }));
+  check(!preview() && form.textContent.includes('Rejected image'), 'unsupported drop');
+  const huge = png.slice();
+  new DataView(huge.buffer).setUint32(16, 30000000);
   for (const [invalid, message] of [
+    [new File([huge], 'huge.png', { type: 'image/png' }), '40 megapixels'],
+    [new File(['broken'], 'broken.png', { type: 'image/png' }), 'Cannot read'],
     [new File(['gif'], 'sample.gif', { type: 'image/gif' }), 'Use a JPEG'],
     [new File([new Uint8Array(20 * 1024 ** 2 + 1)], 'large.png', { type: 'image/png' }), 'up to 20 MiB'],
   ]) {
@@ -144,8 +180,58 @@ async function run() {
     await tick();
     check(submissions === 2, 'invalid upload reached server');
   }
-  await select(file);
+  const limit = 4 * 1024 ** 2;
+  const transparent = new File([png, new Uint8Array(limit)], 'transparent.png', { type: 'image/png' });
+  const webp = Uint8Array.from(atob(canvas.toDataURL('image/webp').split(',')[1]), c => c.charCodeAt(0));
+  await select(new File([webp, new Uint8Array(limit)], 'sample.webp', { type: 'image/webp' }));
+  check(field('photo').files[0]?.type === 'image/webp' && field('photo').files[0].size <= limit, 'WebP optimization');
+  const nativeEncode = HTMLCanvasElement.prototype.toBlob;
+  for (const output of [null, new Blob([new Uint8Array(limit + 1)], { type: 'image/webp' })]) {
+    let attempts = 0;
+    HTMLCanvasElement.prototype.toBlob = callback => { attempts++; callback(output); };
+    await select(transparent);
+    check(attempts === (output ? 3 : 1) && !preview() && !field('photo').files.length, 'encoding failure');
+    submit('draft');
+    check(submissions === 2, 'failed encoding submitted');
+  }
+  HTMLCanvasElement.prototype.toBlob = nativeEncode;
+  await select(transparent);
+  const alpha = await createImageBitmap(field('photo').files[0]);
+  const context = canvas.getContext('2d');
+  context.drawImage(alpha, 0, 0);
+  check(alpha.width === 3 && alpha.height === 2 && context.getImageData(0, 0, 1, 1).data[3] === 0, 'alpha and no upscale');
+  alpha.close();
+
+  for (const remove of [true, false]) {
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    HTMLCanvasElement.prototype.toBlob = function (callback, ...args) {
+      gate.then(() => nativeEncode.call(this, callback, ...args));
+    };
+    await drag('drop', transparent);
+    check(form.textContent.includes('Preparing image...') && button('Save draft').disabled, 'pending');
+    form.requestSubmit();
+    check(!field('photo').files.length && submissions === 2, 'pending submission');
+    if (remove) button('Cancel replacement').click();
+    else await drag('drop', file);
+    release();
+    await prepared();
+    check(remove ? !preview() : sources.get(preview().src) === file, 'stale result');
+    HTMLCanvasElement.prototype.toBlob = nativeEncode;
+  }
+
+  const original = new File([await (await fetch('/photo.jpg')).blob()], 'phone.jpg', { type: 'image/jpeg' });
+  await drag('drop', original);
+  await prepared();
+  file = field('photo').files[0];
+  check(original.size > limit && file?.size <= limit && file.type === 'image/jpeg', 'JPEG optimization');
+  check(form.textContent.includes('phone.jpg') && form.textContent.includes('Optimized: JPEG'), 'optimized metadata');
+  const rotated = await createImageBitmap(file);
+  check(rotated.width === 1600 && rotated.height === 2400, 'orientation and aspect ratio');
+  rotated.close();
+  await fetch('/measurement?' + file.size);
   url = preview().src;
+  check(sources.get(url) === file, 'optimized preview');
   accessUnavailable = true;
   await failure('hidden', 'Could not confirm the save');
   check(preview().src === url && form.isConnected && field('photo').files[0] === file, 'editor reset after access check failed');
@@ -157,6 +243,7 @@ async function run() {
   await tick();
   check(!preview() && revoked.has(url) && button('Choose image'), 'clear preview');
   check(saved().src.endsWith('?v=new.webp'), 'refreshed saved image');
+  check(uploads.length === 3 && uploads.every(upload => upload === file), 'same optimized file on retries');
   check(submissions === 5 && writes === 2, 'duplicate submission');
   check(form.querySelector('[role=status]') && !field('photo').files.length, 'successful save');
   check(field('title').value === 'New' && painting.visibility === 'hidden', 'saved values');

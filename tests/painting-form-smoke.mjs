@@ -7,6 +7,7 @@ import { once } from 'node:events';
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import sharp from 'sharp';
 import postcss from 'postcss';
 import tailwind from '@tailwindcss/postcss';
 import assert from 'node:assert/strict';
@@ -35,11 +36,26 @@ try {
   writeFileSync(join(dir, 'editor.css'), css);
   writeFileSync(join(dir, 'index.html'),
     '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="editor.css"><body><div class="page-section editor"></div><script src="editor.js"></script>');
+  // Repeatable high-detail phone photo with a 90-degree EXIF rotation.
+  const pixels = Buffer.alloc(3000 * 2000 * 3);
+  let seed = 1;
+  for (let i = 0; i < pixels.length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    pixels[i] = seed >>> 24;
+  }
+  const photo = await sharp(pixels, { raw: { width: 3000, height: 2000, channels: 3 } })
+    .withMetadata({ orientation: 6 }).jpeg({ quality: 95 }).toBuffer();
   for (const width of [1280, 390]) {
     // Real time lets native decoders and encoders finish independently of JS timers.
     const server = createServer((request, response) => {
       const path = request.url.split('?')[0];
-      if (path === '/result') {
+      if (path === '/photo.jpg') {
+        response.setHeader('Content-Type', 'image/jpeg');
+        response.end(photo);
+      } else if (path === '/measurement') {
+        console.log('JPEG bytes', photo.length, 'to', Number(request.url.split('?')[1]));
+        response.end();
+      } else if (path === '/result') {
         response.end();
         server.emit('result', new URL(request.url, 'http://localhost').searchParams.get('status'));
       } else if (['/index.html', '/editor.js', '/editor.css'].includes(path)) {
