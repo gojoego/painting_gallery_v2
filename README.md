@@ -79,6 +79,21 @@ before release. For SQL regression tests, run `neon psql development`,
 then `\set ON_ERROR_STOP on` and `\i neon/tests/rls.sql` in psql.
 The suite rolls back its fixtures. Hosting changes require no migrations.
 
+### Verify migrations through the Neon Data API
+
+After a migration changes exposed schemas, tables, columns or functions,
+refresh the Data API schema cache on the branch that received the migration.
+
+1. Open the project in Neon Console and select **Postgres database → Data API**.
+2. Confirm the affected branch and database, then use the schema cache refresh
+   control and wait for completion.
+3. Use that branch's Data API endpoint with the appropriate application role
+   to query changed columns or call changed functions with safe test inputs.
+   Verify the response and permissions. SQL success alone is insufficient.
+
+Apply and verify required production migrations before releasing dependent
+application changes. Never automate production database changes without approval.
+
 ### Local Docker test
 
 Build from the project root. Docker uses Node 22 and standalone output.
@@ -164,7 +179,7 @@ Apply `202612180001_versioned_profile_update.sql` last as the table owner.
 It removes direct updates and requires `public.update_artist_profile` for saves.
 The currently deployed editor writes directly and cannot save after this step.
 The new editor cannot save before the function exists. Pause editing, apply
-the migration, verify the Data API exposes the function, then release the
+the migration, refresh the schema cache and verify the function via the Data API, then release the
 new editor and reopen the form before saving. Public reads remain available.
 Rolling back to the old editor leaves saves disabled. Keep editing paused
 until a function-compatible release is restored.

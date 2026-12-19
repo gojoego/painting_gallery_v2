@@ -1,7 +1,7 @@
 
 'use server';
 
-import { redirect } from 'next/navigation';
+import { redirect, unstable_rethrow } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import sharp from 'sharp';
 import { z } from 'zod';
@@ -144,7 +144,8 @@ async function removePhoto(path: string | null): Promise<void> {
 
   try {
     await deletePaintingPhoto(path);
-  } catch {
+  } catch (error) {
+    unstable_rethrow(error);
     console.warn('Unable to clean up painting photo.');
   }
 }
@@ -166,7 +167,8 @@ async function reconcilePhoto(
     if (!error && data?.photo_path === uploaded) {
       await removePhoto(existingPhoto);
     }
-  } catch {
+  } catch (error) {
+    unstable_rethrow(error);
     console.warn('Unable to reconcile painting photo.');
   }
 }
@@ -183,7 +185,8 @@ async function persistPainting(
 
   try {
     photo = await processPhoto(file);
-  } catch {
+  } catch (error) {
+    unstable_rethrow(error);
     return 'Unable to process the photo. Choose a valid image and try again.';
   }
 
@@ -206,7 +209,8 @@ async function persistPainting(
   if (uploaded && photo.bytes) {
     try {
       await uploadPaintingPhoto(uploaded, photo.bytes);
-    } catch {
+    } catch (error) {
+      unstable_rethrow(error);
       return 'Photo upload failed. Please try again.';
     }
   }
@@ -234,7 +238,8 @@ async function persistPainting(
 
       return 'Unable to save the painting. Please try again.';
     }
-  } catch {
+  } catch (error) {
+    unstable_rethrow(error);
     await reconcilePhoto(db, id, uploaded, existingPhoto);
     return 'Unable to confirm the painting was saved.';
   }
@@ -264,6 +269,15 @@ export async function savePainting(
   _: ActionState,
   form: FormData
 ): Promise<ActionState> {
+  try {
+    return await saveArtistPainting(id, form);
+  } catch (error) {
+    unstable_rethrow(error);
+    return { error: 'Could not confirm the save. Check the painting before trying again.' };
+  }
+}
+
+async function saveArtistPainting(id: string, form: FormData): Promise<ActionState> {
   const db = await requireArtist();
 
   if (!z.uuid().safeParse(id).success) {
@@ -280,21 +294,26 @@ export async function savePainting(
     };
   }
 
-  const { data: existing, error: readError } = await db
-    .from('paintings')
-    .select('photo_path')
-    .eq('id', id)
-    .single();
+  let existingPhoto: string | null;
+  try {
+    const { data, error } = await db
+      .from('paintings')
+      .select('photo_path')
+      .eq('id', id)
+      .single();
 
-  if (readError || !existing) {
-    return { error: 'Painting not found.' };
+    if (error || !data) return { error: 'Unable to load the painting. Please try again.' };
+    existingPhoto = data.photo_path;
+  } catch (error) {
+    unstable_rethrow(error);
+    return { error: 'Unable to load the painting. Please try again.' };
   }
 
   const error = await persistPainting(
     db,
     id,
     parsed.data,
-    existing.photo_path,
+    existingPhoto,
     form.get('photo')
   );
 
