@@ -1,5 +1,5 @@
 'use client';
-import { PaintingImage } from './painting-image';
+import { PaintingImage, photoError } from './painting-image';
 import { useActionState, useState } from 'react';
 import { savePainting, type ActionState } from '../../actions';
 import { type Painting } from '@/lib/painting';
@@ -15,9 +15,8 @@ export function PaintingForm({ painting: p }: { painting: Painting }) {
       setEdited(false);
       // Reject oversized files before Next's request limit can abort the action.
       const photo = form.get('photo');
-      const result: ActionState = photo instanceof File && photo.size > 3 * 1024 * 1024
-        ? { error: 'Choose a photo up to 3 MB.' }
-        : await savePainting(p.id, {}, form);
+      const error = photo instanceof File && (photo.name || photo.size) ? photoError(photo) : undefined;
+      const result: ActionState = error ? { error } : await savePainting(p.id, {}, form);
       return {
         ...result,
         visibility: String(form.get('visibility') ?? ''),

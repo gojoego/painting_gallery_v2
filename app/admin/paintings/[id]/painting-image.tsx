@@ -9,6 +9,12 @@ const formats = new Map([
   ['image/webp', 'WebP'],
 ]);
 
+export function photoError(file: File) {
+  if (!file.size) return 'Choose a non-empty image.';
+  if (!formats.has(file.type)) return 'Use a JPEG, PNG, or WebP photo.';
+  if (file.size > 3 * 1024 * 1024) return 'Choose a photo up to 3 MB.';
+}
+
 function fileSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -31,6 +37,20 @@ export function PaintingImage({ painting }: { painting: Painting }) {
   const choose = useRef<HTMLButtonElement>(null);
   const [file, setFile] = useState<File>();
 
+  const error = file && photoError(file);
+
+  function select(control: HTMLInputElement) {
+    const next = control.files?.[0];
+    if (next) {
+      setFile(next);
+    } else if (file) {
+      // Some pickers report cancellation as an empty change.
+      const previous = new DataTransfer();
+      previous.items.add(file);
+      control.files = previous.files;
+    }
+  }
+
   function remove() {
     input.current!.value = '';
     setFile(undefined);
@@ -47,7 +67,7 @@ export function PaintingImage({ painting }: { painting: Painting }) {
           alt={titleOf(painting)} />
       </>}
       <input hidden ref={input} name="photo" type="file" accept={[...formats.keys()].join(',')}
-        onChange={event => setFile(event.currentTarget.files?.[0])} />
+        onChange={event => select(event.currentTarget)} />
       <div className="flex flex-wrap gap-3">
         <Button type="button" ref={choose} variant="outline" aria-describedby="photo-help"
           onClick={() => input.current?.click()}>
@@ -59,8 +79,8 @@ export function PaintingImage({ painting }: { painting: Painting }) {
       <div aria-live="polite">
         {file && <>
           <h3>{painting.photo_path ? 'Replacement image' : 'Selected image'} (unsaved)</h3>
-          <p className="[overflow-wrap:anywhere]"><bdi>{file.name}</bdi> · {formats.get(file.type)} · {fileSize(file.size)}</p>
-          <Preview file={file} />
+          <p className="[overflow-wrap:anywhere]"><bdi>{file.name}</bdi> · {formats.get(file.type) ?? 'Unsupported format'} · {fileSize(file.size)}</p>
+          {error ? <p role="alert" className="error-message">{error}</p> : <Preview file={file} />}
         </>}
       </div>
     </div>
