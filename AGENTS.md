@@ -149,7 +149,17 @@ The application must remain artist-independent.
 
 ## Image rules
 
-Accept only JPEG, PNG, and WebP input.
+Accept only JPEG, PNG, and WebP input. Picker and drop must share one
+selection path. Limit browser originals to 20 MiB and 40 million pixels.
+Pass files up to 4 MiB unchanged. Prepare larger files locally with bounded
+high-quality encoding, preserving orientation, aspect ratio and alpha.
+Cancel stale work, block saves during preparation or rejection, and retain
+the prepared file across recoverable failures. Follow the desktop and
+mobile checks in README.md and run the painting form smoke test.
+
+Treat prepared files as untrusted. Independently enforce the 4 MiB upload
+limit and Sharp checks server-side. Keep the 4,400,000-byte request limit
+and verify multipart overhead when changing fields.
 
 Images must remain:
 
