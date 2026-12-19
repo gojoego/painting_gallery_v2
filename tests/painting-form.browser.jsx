@@ -93,14 +93,14 @@ async function run() {
     check(!form.querySelector('[data-filename-probe]'), 'filename created an HTML element');
     check(!url || revoked.has(url), 'changed URL');
     check(button('Change image') && form.textContent.includes('Replacement image (unsaved)'), 'replacement');
-    check(form.textContent.includes(file.name + ' · ' + format + ' · ' + file.size + ' B'), 'metadata');
+    check(form.textContent.includes(format + ' · ' + file.size + ' B'), 'metadata');
     url = preview().src;
     check(sources.get(url) === file, 'preview source');
   }
   field('photo').dispatchEvent(new Event('cancel'));
   await select(null);
   check(preview().src === url && field('photo').files[0] === file, 'cancel');
-  button('Remove selection').click();
+  button('Cancel replacement').click();
   await tick();
   check(!preview() && revoked.has(url) && !field('photo').files.length, 'remove');
   check(saved().src.endsWith('?v=old.webp') && document.activeElement === button('Choose image'), 'saved image and focus');

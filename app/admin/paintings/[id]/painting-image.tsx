@@ -38,6 +38,9 @@ export function PaintingImage({ painting }: { painting: Painting }) {
   const [file, setFile] = useState<File>();
 
   const error = file && photoError(file);
+  const cancelLabel = painting.photo_path ? 'Cancel replacement' : 'Remove selection';
+  const selectionLabel = error ? 'Rejected image'
+    : painting.photo_path ? 'Replacement image (unsaved)' : 'Selected image (unsaved)';
 
   function select(control: HTMLInputElement) {
     const next = control.files?.[0];
@@ -69,18 +72,25 @@ export function PaintingImage({ painting }: { painting: Painting }) {
       <input hidden ref={input} name="photo" type="file" accept={[...formats.keys()].join(',')}
         onChange={event => select(event.currentTarget)} />
       <div className="flex flex-wrap gap-3">
-        <Button type="button" ref={choose} variant="outline" aria-describedby="photo-help"
+        <Button type="button" ref={choose} variant="outline" aria-describedby={error ? 'photo-error photo-help' : 'photo-help'}
           onClick={() => input.current?.click()}>
           {file ? 'Change image' : 'Choose image'}
         </Button>
-        {file && <Button type="button" variant="outline" onClick={remove}>Remove selection</Button>}
+        {file && <Button type="button" variant="outline" onClick={remove}>{cancelLabel}</Button>}
       </div>
       <p id="photo-help" className="muted">One JPEG, PNG, or WebP, up to 3 MB. The full canvas is always shown. Photos stay private until published.</p>
       <div aria-live="polite">
         {file && <>
-          <h3>{painting.photo_path ? 'Replacement image' : 'Selected image'} (unsaved)</h3>
-          <p className="[overflow-wrap:anywhere]"><bdi>{file.name}</bdi> · {formats.get(file.type) ?? 'Unsupported format'} · {fileSize(file.size)}</p>
-          {error ? <p role="alert" className="error-message">{error}</p> : <Preview file={file} />}
+          <h3>{selectionLabel}</h3>
+          <p className="mb-3">
+            <bdi className="block truncate" title={file.name}>{file.name}</bdi>
+            <span>{formats.get(file.type) ?? 'Unsupported format'} · {fileSize(file.size)}</span>
+          </p>
+          {error ? (
+            <p id="photo-error" role="alert" className="error-message">
+              {error} Choose “Change image” to try again or “{cancelLabel}” to discard this file.
+            </p>
+          ) : <Preview file={file} />}
         </>}
       </div>
     </div>
