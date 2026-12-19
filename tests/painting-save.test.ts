@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createRequire, Module } from 'node:module';
+import sharp from 'sharp';
+
+// This test file runs in its own Node test process. Substitute only external
+// boundaries so the real server action, schema and Sharp processing run.
+const load = createRequire(import.meta.url);
+function substitute(name: string, exports: object) {
+  const path = load.resolve(name);
+  load.cache[path] = Object.assign(new Module(path), { exports, loaded: true });
+}
+
+test('painting saves authorize, validate and reconcile replacement photos', async () => {
+  const events: string[] = [];
+  let mode = 'denied';
+  let stored: string | null = null;
+  let uploaded = '';
+  let bytes: Buffer | undefined;
+  const db = {
+    from() {
+      let update: { photo_path?: string } | undefined;
+      return {
+        select() { return this; },
+        eq() { return this; },
+        update(values: typeof update) { update = values; return this; },
+        single() {
+          if (!update) {
+            if (mode === 'offline') throw new Error('offline');
+            return { data: { photo_path: stored } };
+          }
+          events.push('update');
+          if (mode === 'constraint') return { error: { code: '23514' } };
+          if (mode === 'unknown') throw new Error('timeout');
+          stored = update.photo_path ?? stored;
+          if (mode === 'lost') throw new Error('lost response');
+          return { data: { id } };
+        },
+      };
+    },
+  };
+  substitute('../lib/auth/server', {});
+  substitute('../lib/db', { requireArtist() {
+    if (mode === 'denied') throw new Error('denied');
+    return db;
+  } });
+  substitute('next/cache', { revalidatePath() { events.push('refresh'); } });
+  substitute('../lib/storage', {
+    uploadPaintingPhoto(path: string, content: Buffer) {
+      uploaded = path;
+      bytes = content;
+      events.push('upload');
+    },
+    deletePaintingPhoto(path: string) { events.push('delete ' + path); },
+  });
+  const { savePainting } = load('../app/admin/actions') as typeof import('../app/admin/actions');
+  const id = crypto.randomUUID();
+  const form = new FormData();
+  for (const name of ['title', 'medium', 'description', 'width', 'height', 'depth', 'price']) {
+    form.set(name, '');
+  }
+  form.set('availability', 'sold');
+  form.set('visibility', 'draft');
+  const save = () => savePainting(id, {}, form);
+  await assert.rejects(save, /denied/);
+  mode = 'offline';
+  assert.match((await save()).error!, /load/);
+  mode = 'ok';
+  form.set('width', '10001');
+  assert.match((await save()).error!, /width/);
+  form.set('width', '12');
+  form.set('visibility', 'published');
+  assert.match((await save()).error!, /height/);
+  form.set('height', '24');
+  assert.match((await save()).error!, /photo/);
+  assert.deepEqual(events, []);
+
+  const png = await sharp({ create: { width: 4, height: 3, channels: 3, background: 'blue' } }).png().toBuffer();
+  form.set('photo', new File([new Uint8Array(png)], 'test.png', { type: 'image/png' }));
+  assert.match((await save()).success!, /published/);
+  assert.equal((await sharp(bytes).metadata()).format, 'webp');
+  assert.deepEqual(events.splice(0), ['upload', 'update', 'refresh']);
+  const original = stored;
+  assert.ok(original);
+  mode = 'constraint';
+  assert.ok((await save()).error);
+  assert.notEqual(uploaded, original);
+  assert.deepEqual(events.splice(0), ['upload', 'update', 'delete ' + uploaded]);
+  mode = 'unknown';
+  assert.ok((await save()).error);
+  assert.deepEqual(events.splice(0), ['upload', 'update']);
+  mode = 'lost';
+  assert.ok((await save()).error);
+  assert.equal(stored, uploaded);
+  assert.deepEqual(events.splice(0), ['upload', 'update', 'delete ' + original]);
+  const replaced = stored;
+  mode = 'ok';
+  form.set('visibility', 'hidden');
+  assert.match((await save()).success!, /hidden/);
+  assert.deepEqual(events, ['upload', 'update', 'delete ' + replaced, 'refresh']);
+});

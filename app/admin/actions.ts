@@ -280,21 +280,25 @@ export async function savePainting(
     };
   }
 
-  const { data: existing, error: readError } = await db
-    .from('paintings')
-    .select('photo_path')
-    .eq('id', id)
-    .single();
+  let existingPhoto: string | null;
+  try {
+    const { data, error } = await db
+      .from('paintings')
+      .select('photo_path')
+      .eq('id', id)
+      .single();
 
-  if (readError || !existing) {
-    return { error: 'Painting not found.' };
+    if (error || !data) return { error: 'Unable to load the painting. Please try again.' };
+    existingPhoto = data.photo_path;
+  } catch {
+    return { error: 'Unable to load the painting. Please try again.' };
   }
 
   const error = await persistPainting(
     db,
     id,
     parsed.data,
-    existing.photo_path,
+    existingPhoto,
     form.get('photo')
   );
 
