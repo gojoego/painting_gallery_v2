@@ -41,7 +41,11 @@ async function run() {
     from(table) { check(table === 'paintings', 'collection'); return this; },
     select() { return this; },
     order(column, options) {
-      check(column === 'created_at' && options.ascending === false, 'creation order');
+      if (column === 'created_at') {
+        check(options.ascending === false, 'creation order');
+        return this;
+      }
+      check(column === 'id' && options.ascending === true, 'tie breaker');
       queries++;
       return { data: rows };
     },
@@ -84,9 +88,9 @@ async function run() {
       for (const img of document.images) check(getComputedStyle(img).objectFit === 'contain', 'full image');
     }
   }
-  const tabOrder = [...document.querySelectorAll('a[href], button')];
+  const tabOrder = [...document.querySelectorAll('a[href], button, input, select')];
   const start = tabOrder.indexOf(buttons()[0]);
-  check(tabOrder[start + 1] === buttons()[1] && tabOrder[start + 2] === cards[0], 'selector to editor tab order');
+  check(tabOrder[start + 1] === buttons()[1] && tabOrder[start + 2] === document.querySelector('input[type=search]'), 'selector to editor tab order');
   for (const target of [...buttons(), ...cards]) {
     target.focus();
     check(document.activeElement === target && target.tabIndex === 0, 'keyboard focus');
