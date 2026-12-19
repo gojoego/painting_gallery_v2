@@ -187,6 +187,21 @@ Update the SQL policy tests whenever authorization behavior changes.
 
 Do not apply migrations to production automatically.
 
+### Neon Data API verification
+
+After a migration changes exposed schemas, tables, columns or functions,
+refresh the Data API schema cache on the branch that received the migration.
+
+1. Open the project in Neon Console and select **Postgres database → Data API**.
+2. Confirm the affected branch and database, then use the schema cache refresh
+   control and wait for completion.
+3. Use that branch's Data API endpoint with the appropriate application role
+   to query changed columns or call changed functions with safe test inputs.
+   Verify the response and permissions. SQL success alone is insufficient.
+
+Apply and verify required production migrations before releasing dependent
+application changes. Never automate production database changes without approval.
+
 Neon-managed authentication schemas must not be modified directly unless
 explicitly required and supported by Neon.
 
