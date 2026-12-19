@@ -108,7 +108,7 @@ async function run() {
   check(preview() && field('photo').files[0] === file, 'reselect');
   for (const [invalid, message] of [
     [new File(['gif'], 'sample.gif', { type: 'image/gif' }), 'Use a JPEG'],
-    [new File([new Uint8Array(3 * 1024 ** 2 + 1)], 'large.png', { type: 'image/png' }), 'up to 3 MB'],
+    [new File([new Uint8Array(4 * 1024 ** 2 + 1)], 'large.png', { type: 'image/png' }), 'up to 4 MiB'],
   ]) {
     await select(invalid);
     check(!preview() && form.querySelector('[role=alert]').textContent.includes(message), 'invalid selection');

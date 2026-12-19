@@ -1,5 +1,6 @@
 /* eslint-disable @next/next/no-img-element */
 import { useEffect, useRef, useState } from 'react';
+import { maxPhotoBytes, photoSizeError, photoSizeLimit } from '@/lib/painting-upload';
 import { Button } from '@/components/ui/button';
 import { type Painting, titleOf } from '@/lib/painting';
 
@@ -12,13 +13,13 @@ const formats = new Map([
 export function photoError(file: File) {
   if (!file.size) return 'Choose a non-empty image.';
   if (!formats.has(file.type)) return 'Use a JPEG, PNG, or WebP photo.';
-  if (file.size > 3 * 1024 * 1024) return 'Choose a photo up to 3 MB.';
+  if (file.size > maxPhotoBytes) return photoSizeError;
 }
 
 function fileSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KiB`;
+  return `${(bytes / 1024 ** 2).toFixed(1)} MiB`;
 }
 
 function Preview({ file }: { file: File }) {
@@ -78,7 +79,7 @@ export function PaintingImage({ painting }: { painting: Painting }) {
         </Button>
         {file && <Button type="button" variant="outline" onClick={remove}>{cancelLabel}</Button>}
       </div>
-      <p id="photo-help" className="muted">One JPEG, PNG, or WebP, up to 3 MB. The full canvas is always shown. Photos stay private until published.</p>
+      <p id="photo-help" className="muted">One JPEG, PNG, or WebP, up to {photoSizeLimit}. The full canvas is always shown. Photos stay private until published.</p>
       <div aria-live="polite">
         {file && <>
           <h3>{selectionLabel}</h3>
