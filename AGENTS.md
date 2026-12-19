@@ -120,6 +120,22 @@ explicit approval.
 Public artwork access must be enforced through the published-row policy
 and the server-side artwork image route.
 
+## Artist account security
+
+- Preserve both independent artist accounts. Password changes require
+  requireArtist(), the current password, and Neon Auth. Never store
+  credentials in the shared artist profile, logs, action results or drafts.
+- Keep email recovery limited to reset-purpose OTP for existing accounts.
+  Preserve generic request feedback, provider limits and fixed redirects.
+  Verify delivery and revocation only with disposable development accounts.
+- Read README.md before changing session enforcement. Idle and absolute
+  deadlines are deferred. Include authenticated artwork and direct Data API
+  requests in any design. Never equate cached session TTL with authorization.
+- Obtain approval before persistent tracking, applying migrations or
+  changing managed Auth settings. Do not modify Neon-managed tables.
+- Preserve dirty-state warnings and recoverable edits without intercepting
+  required authentication redirects or persisting files in the browser.
+
 ## Artist Privacy and Personal Information
 
 The application must remain artist-independent.

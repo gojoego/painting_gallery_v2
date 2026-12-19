@@ -121,6 +121,105 @@ and the Neon development branch.
 4. Repeat the signed-out, non-artist and visibility checks above. Verify
    replaced images are private and the saved WebP contains no source metadata.
 
+## Artist accounts and recovery
+
+The studio uses Neon Managed Better Auth. Both authorized accounts share
+artwork and profile data. Each password belongs to one Auth account.
+Authentication alone never grants artist access. Keep public registration
+disabled and keep the application auth handler GET-only.
+
+### Session limits
+
+The application does **not** enforce 30 minutes of inactivity or a 12-hour
+absolute deadline. There is no countdown, cross-tab expiry broadcast or
+stay-signed-in action. Save changes and sign out when leaving a device.
+Neon controls session renewal and revocation. The Next SDK's
+`sessionDataTtl` caches session data and cannot enforce an idle deadline.
+
+Protected pages and mutations obtain an Auth token and check
+`is_artist()`. Artwork retrieval uses the request token when available and
+otherwise falls back to the public role. Database RLS checks publication
+or artist membership. A direct Data API request bypasses application
+timers and proxy code. Neon documents a [15-minute JWT lifetime](https://neon.com/docs/auth/guides/plugins/jwt).
+An already-issued JWT may remain usable until expiration even after an
+Auth session ends. Never promise immediate revocation of bearer tokens.
+
+Persistent tracking is deferred. Before implementing it, verify a
+provider-authenticated session identifier available to both the application
+and RLS, or design an approved server-mediated access model. User identity
+alone cannot distinguish two devices. A proposed design would use server
+creation and activity times, bounded updates only on real user activity,
+and expiry checks on every authorized path including Data API and image
+reads. Never accept a browser-supplied deadline. Require approval for
+tracking, schema, policy and managed Auth changes before proceeding.
+
+### Reset or change a password
+
+- At `/admin/login`, choose **Forgot password?**. Enter the account email,
+  request a code, and enter the newest code with a matching new password.
+  Use 8–128 characters. Spaces are preserved. Neon checks the code during
+  reset and enforces its own password rules and rate limits. Success returns
+  to the fixed sign-in page. This flow never calls sign-up or OTP sign-in.
+- **Artist profile → Account security** requires the current password.
+  It uses [changePassword](https://neon.com/docs/auth/guides/user-management)
+  with `revokeOtherSessions: true`. The current browser should stay signed
+  in with the returned session. Other devices should sign in again. The
+  profile editor has a separate save operation.
+- [Reset revocation](https://neon.com/docs/auth/guides/password-reset) is a
+  branch setting. Existing sessions remain by default. With **Revoke
+  sessions on password reset** enabled, Neon revokes existing sessions
+  during the reset. Verify the setting separately per branch and obtain
+  approval before changing it. No setting is changed by this application.
+- For a lockout, use the account's own inbox. If it is inaccessible, an
+  authorized project administrator should verify identity independently,
+  use supported Neon Console recovery tools or contact Neon support.
+  Preserve both account IDs and artist grants. Never edit managed tables,
+  disclose a code, or use a second artist's password to recover the first.
+
+### Deployment and development checks
+
+Use the existing branch-specific Auth URL, cookie secret and Data API
+URL. Check the trusted origin, email/password sign-in and
+[Email OTP](https://neon.com/docs/auth/guides/plugins/email-otp) support for
+existing accounts with registration closed. The installed Next server SDK
+uses `emailOtp.sendVerificationOtp` with the reset purpose and
+`emailOtp.resetPassword`. Validate the managed branch accepts both calls
+before release. Do not enable registration to resolve an OTP problem.
+
+Use Neon's built-in sender. The generic request message intentionally
+does not confirm delivery or account existence. Check the address,
+spam folder, newest code, branch, provider throttling and delivery
+diagnostics before retrying. Do not log credentials, request bodies,
+inbox addresses or recovery codes. No additional email service is needed
+for the initial checks.
+
+1. Use only a disposable development account and inbox, on a confirmed
+   development endpoint. Never reset an existing artist's password in tests.
+2. In two separate browser profiles, check sign-in and reset delivery.
+   Check wrong, expired and reused codes, matching passwords, sign-in with
+   the new password, and session behavior against the branch setting.
+   Verify a non-artist still cannot open the studio.
+3. For a disposable account already authorized for development, try an
+   incorrect current password, then change it with unsaved biography text.
+   Confirm the edit remains, password fields clear and the other browser
+   must authenticate again. Verify the separate maintenance account retains
+   access. Do not grant access solely to run this test without approval.
+4. In both editors change, revert, save, and simulate a failed save. Check
+   image cancellation, continue editing, discard and reload. Run the
+   painting-form and dashboard smoke scripts with CHROME set to Chromium.
+
+### Unsaved edits
+
+The editors compare fields with saved values. Pending image selections
+count as edits. Ordinary same-tab links show a dialog. Discard waits for
+in-progress saves. Refresh, close and external navigation use the browser's
+native beforeunload prompt when available. Browsers may suppress it without
+prior interaction, during mobile suspension or when closing a process.
+App Router history traversal, programmatic navigation and required auth
+redirects are not reliably interceptable. No history patch, automatic
+save, persistent drafts or browser image storage is used. Save before
+leaving or signing out. The indicator cannot extend an expired session.
+
 ### Verify migrations through the Neon Data API
 
 After a migration changes exposed schemas, tables, columns or functions,
