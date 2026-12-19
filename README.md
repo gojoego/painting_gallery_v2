@@ -130,9 +130,26 @@ disabled and keep the application auth handler GET-only.
 
 ### Session limits
 
-The application does **not** enforce 30 minutes of inactivity or a 12-hour
-absolute deadline. There is no countdown, cross-tab expiry broadcast or
-stay-signed-in action. Save changes and sign out when leaving a device.
+The authorized dashboard, painting editor and artist profile start a
+30-minute browser inactivity clock on entry. Typing, pointer presses,
+touch, input and wheel events reset it. At 28 minutes a modal shows a
+two-minute countdown. Choose **Stay signed in** to restart the local
+clock or **Sign out** to leave. Staying does not renew expired credentials.
+Unsaved edits are lost on sign-out. No drafts are stored.
+
+At the deadline the browser posts to `/admin/sign-out` to sign out the
+current Neon session. A confirmed response releases the unsaved-edit
+prompt and returns open studio tabs to sign-in. If confirmation fails,
+the dialog stays open with a retry button. Treat the session as active
+until confirmed. Activity times and sign-out notices are shared across
+same-origin tabs using localStorage and BroadcastChannel. Blocking both
+isolates the tabs. There is no background refresh or public-page timer.
+
+This protects an unattended device while a studio page is open and
+running. Sleeping or suspended tabs recheck elapsed time on return.
+Closing every studio tab, disabling JavaScript, changing the device clock
+or losing connectivity can prevent or delay sign-out. This is not a
+server-enforced idle deadline or a 12-hour absolute session limit.
 Neon controls session renewal and revocation. The Next SDK's
 `sessionDataTtl` caches session data and cannot enforce an idle deadline.
 
@@ -204,7 +221,11 @@ for the initial checks.
    Confirm the edit remains, password fields clear and the other browser
    must authenticate again. Verify the separate maintenance account retains
    access. Do not grant access solely to run this test without approval.
-4. In both editors change, revert, save, and simulate a failed save. Check
+4. With two studio tabs and an unsaved edit, check the warning at 28
+   minutes, stay signed in and check both tabs. Let the next countdown
+   finish. Verify the sign-in message and denied access after reload.
+   Repeat with a sleeping tab and with offline sign-out followed by retry.
+5. In both editors change, revert, save, and simulate a failed save. Check
    image cancellation, continue editing, discard and reload. Run the
    painting-form and dashboard smoke scripts with CHROME set to Chromium.
 

@@ -128,8 +128,10 @@ and the server-side artwork image route.
 - Keep email recovery limited to reset-purpose OTP for existing accounts.
   Preserve generic request feedback, provider limits and fixed redirects.
   Verify delivery and revocation only with disposable development accounts.
-- Read README.md before changing session enforcement. Idle and absolute
-  deadlines are deferred. Include authenticated artwork and direct Data API
+- Read README.md before changing session enforcement. The 30-minute
+  browser sign-out protects unattended devices. Keep it restricted to
+  authorized studio pages. Strict server-side idle and absolute deadlines
+  are deferred. Include authenticated artwork and direct Data API
   requests in any design. Never equate cached session TTL with authorization.
 - Obtain approval before persistent tracking, applying migrations or
   changing managed Auth settings. Do not modify Neon-managed tables.

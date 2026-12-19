@@ -90,6 +90,22 @@ test('recovery consumes a reset OTP, never creates accounts, and conceals provid
   assert.ok((await signIn({}, form)).error);
   status = 200;
   await assert.rejects(signIn({}, form), { digest: 'NEXT_REDIRECT;replace;/admin;307;' });
+  response = { success: true };
   await assert.rejects(signOut(), { digest: 'NEXT_REDIRECT;replace;/admin/login;307;' });
-  assert.deepEqual(calls, ['/auth/sign-in/email', '/auth/sign-in/email', '/auth/sign-out']);
+  assert.deepEqual(calls.splice(0), ['/auth/sign-in/email', '/auth/sign-in/email', '/auth/sign-out']);
+
+  const { POST } = load('../app/admin/sign-out/route') as typeof import('../app/admin/sign-out/route');
+  const logout = (headers: Record<string, string>) => POST(new Request('https://example.invalid/admin/sign-out', {
+    method: 'POST', headers,
+  }));
+  const headers = { 'X-Studio-Sign-Out': '1' };
+  assert.equal((await logout({})).status, 403);
+  assert.equal((await logout({ ...headers, 'Sec-Fetch-Site': 'cross-site' })).status, 403);
+  assert.equal(calls.length, 0);
+  assert.equal((await logout(headers)).status, 204);
+  response = { success: false };
+  assert.equal((await logout(headers)).status, 503);
+  status = 503;
+  assert.equal((await logout(headers)).status, 503);
+  assert.deepEqual(calls, Array(3).fill('/auth/sign-out'));
 });

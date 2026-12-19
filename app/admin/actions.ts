@@ -63,7 +63,8 @@ export async function signIn(
 }
 
 export async function signOut() {
-  await getAuth().signOut();
+  const { data, error } = await getAuth().signOut();
+  if (error || !data?.success) throw new Error('Sign-out could not be confirmed.');
   redirect('/admin/login');
 }
 

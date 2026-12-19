@@ -28,17 +28,23 @@ export function UnsavedChanges({ dirty, saving }: { dirty: boolean; saving: bool
       destination.current = url.href;
       dialog.current?.showModal();
     }
-    function discard() {
+    function release() {
       window.removeEventListener('beforeunload', unload);
+      dialog.current?.close();
+    }
+    function discard() {
+      release();
       location.assign(destination.current);
     }
     const element = dialog.current!;
     document.addEventListener('click', follow, true);
     window.addEventListener('beforeunload', unload);
+    window.addEventListener('studio:signed-out', release);
     element.addEventListener('discard', discard);
     return () => {
       document.removeEventListener('click', follow, true);
       window.removeEventListener('beforeunload', unload);
+      window.removeEventListener('studio:signed-out', release);
       element.removeEventListener('discard', discard);
     };
   }, [active]);

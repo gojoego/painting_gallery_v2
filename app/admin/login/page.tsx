@@ -17,7 +17,7 @@ const configured = () =>
 export default async function Login({
   searchParams,
 }: {
-  readonly searchParams: Promise<{ denied?: string; reset?: string }>;
+  readonly searchParams: Promise<{ denied?: string; reset?: string; expired?: string }>;
 }) {
   const params = await searchParams;
 
@@ -29,6 +29,7 @@ export default async function Login({
 
       {configured() ? (
         <>
+          {params.expired === '1' && <p role="status" className="notice">You were signed out after 30 minutes of inactivity. Sign in to continue.</p>}
           {params.reset === '1' && <p role="status" className="success-message">Password reset. Sign in with your new password.</p>}
           <LoginForm />
           <Link className="text-link" href="/admin/recover">Forgot password?</Link>
