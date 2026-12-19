@@ -11,6 +11,7 @@ import {
   uploadPaintingPhoto,
   deletePaintingPhoto,
 } from '@/lib/storage';
+import { maxPhotoBytes, photoSizeError } from '@/lib/painting-upload';
 import { paintingSchema, canPublish } from '@/lib/painting';
 
 export type ActionState = {
@@ -85,14 +86,12 @@ export async function createDraft() {
 async function processPhoto(
   file: FormDataEntryValue | null
 ): Promise<ProcessedPhoto> {
-  const maxSize = 3 * 1024 * 1024;
-
   if (!(file instanceof File) || file.size === 0) {
     return { ok: true, bytes: null };
   }
 
-  if (file.size > maxSize) {
-    return { ok: false, error: 'Choose a photo under 3 MB.' };
+  if (file.size > maxPhotoBytes) {
+    return { ok: false, error: photoSizeError };
   }
 
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
@@ -129,7 +128,7 @@ async function processPhoto(
     .webp({ quality: 88 })
     .toBuffer();
 
-  if (bytes.length > maxSize) {
+  if (bytes.length > maxPhotoBytes) {
     return {
       ok: false,
       error: 'This photo is too large after processing. Choose a smaller image.',
