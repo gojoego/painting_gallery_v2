@@ -1,4 +1,6 @@
 import { createRoot } from 'react-dom/client';
+import { Inactivity } from '../app/admin/inactivity';
+import { UnsavedChanges } from '../app/admin/unsaved-changes';
 import Admin from '../app/admin/page';
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 60));
@@ -152,8 +154,12 @@ async function run() {
   }
   await checkManagement();
   check(queries === 1, 'view changes fetched data');
+  const originalFetch = window.fetch;
+  window.fetch = async () => { window.exited++; return new Response(null, { status: 503 }); };
   for (const button of document.querySelectorAll('form button')) button.click();
   await tick();
+  window.fetch = originalFetch;
+  check(document.querySelector('dialog[open] [role=alert]'), 'manual sign-out failure');
   check(window.created === 1 && window.exited === 1, 'create and sign out');
   localStorage.setItem('studio.artworkView', 'invalid');
   await render('invalid');
@@ -169,8 +175,90 @@ async function run() {
   check(!links().length && document.querySelector('.empty-state') && document.body.textContent.includes('Create a painting'), 'empty');
   await choose(1);
   check(document.querySelector('.empty-state'), 'empty list');
+  root.unmount();
+  await checkInactivity();
   return 'PASS';
 }
-run().catch(error => error.message).then(status => {
+// Independent same-origin browsing contexts share storage and BroadcastChannel.
+// Only the test clock is accelerated. The component uses its production limits.
+async function timerTab() {
+  Date.now = () => parent.clock;
+  // Run the actual timer callbacks with a shortened wait in the final case.
+  if (location.search === '?fast') {
+    const schedule = window.setTimeout.bind(window);
+    window.setTimeout = (fn, delay, ...args) => {
+      if (delay === 28 * 60_000 || delay === 1000) {
+        return schedule(() => {
+          parent.clock += delay === 1000 ? 120_000 : delay;
+          fn(...args);
+        }, 150);
+      }
+      return schedule(fn, delay, ...args);
+    };
+  }
+  window.fetch = async (url, options) => {
+    if (url !== '/admin/sign-out' || options.method !== 'POST') throw new Error('unexpected request');
+    parent.requests++;
+    return new Response(null, { status: parent.respond });
+  };
+  root.render(<><Inactivity /><UnsavedChanges dirty saving={false} /><a href="/away">Leave</a></>);
+  await tick();
+  window.ready = true;
+}
+
+async function checkInactivity() {
+  parent.clock = Date.now();
+  parent.requests = 0;
+  parent.respond = 503;
+  async function openTab(path = '/timer') {
+    const tab = parent.document.createElement('iframe');
+    tab.src = path;
+    parent.document.body.append(tab);
+    for (let i = 0; i < 50 && !tab.contentWindow.ready; i++) await tick();
+    check(tab.contentWindow.ready, 'timer tab mounted');
+    return tab.contentWindow;
+  }
+  const first = await openTab();
+  const other = await openTab();
+  const warning = tab => tab.document.querySelector('dialog[open][aria-labelledby=idle-title]');
+  const advance = async (seconds, tab) => {
+    parent.clock += seconds * 1000;
+    tab.dispatchEvent(new tab.Event('pageshow'));
+    await tick();
+  };
+  await advance(27 * 60, first);
+  first.dispatchEvent(new first.Event('keydown'));
+  await tick();
+  await advance(3 * 60, other);
+  check(!warning(other) && !parent.requests, 'cross-tab activity');
+  await advance(25 * 60, other);
+  check(warning(other)?.textContent.includes('2:00') && warning(other).textContent.includes('unsaved'), '28 minute warning');
+  await advance(61, other);
+  check(warning(other).textContent.includes('0:59'), 'wall-clock countdown');
+  await advance(0, first);
+  warning(first).querySelector('button').click();
+  await tick();
+  check(!warning(first) && !warning(other) && !parent.requests, 'stay signed in across tabs');
+  first.document.querySelector('a').click();
+  check(first.document.querySelector('dialog[open]'), 'dirty prompt open');
+  await advance(31 * 60, first);
+  check(parent.requests === 1 && warning(first)?.querySelector('[role=alert]'), 'sleep and failed sign-out');
+  check(!first.dispatchEvent(new first.Event('beforeunload', { cancelable: true })), 'failure preserved edits');
+  parent.respond = 204;
+  warning(first).querySelector('button').click();
+  for (let i = 0; i < 50 && [first, other].some(tab => tab.location.pathname !== '/admin/login'); i++) await tick();
+  check([first, other].every(tab => tab.location.search === '?expired=1'), 'confirmed logout propagated');
+  const manual = await openTab();
+  await advance(28 * 60, manual);
+  warning(manual).querySelector('button:last-child').click();
+  for (let i = 0; i < 50 && manual.location.pathname !== '/admin/login'; i++) await tick();
+  check(manual.location.pathname === '/admin/login' && !manual.location.search, 'explicit sign out');
+  const automatic = await openTab('/timer?fast');
+  for (let i = 0; i < 50 && automatic.location.pathname !== '/admin/login'; i++) await tick();
+  check(automatic.location.search === '?expired=1', 'automatic sign-out from scheduled timers');
+}
+
+if (location.pathname === '/timer') timerTab();
+else run().catch(error => error.message).then(status => {
   if (status) fetch('/result?status=' + encodeURIComponent(status));
 });

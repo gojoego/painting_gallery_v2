@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { requireArtist } from '@/lib/db';
 import { titleOf } from '@/lib/painting';
 import type { Artwork } from '@/lib/artwork-dashboard';
-import { createDraft, signOut } from './actions';
+import { Inactivity } from './inactivity';
+import { createDraft } from './actions';
 import { Button } from '@/components/ui/button';
 export const dynamic = 'force-dynamic';
 export async function generateMetadata() {
@@ -44,7 +45,7 @@ export default async function Admin() {
       </div>
       <div className="mb-[35px] flex flex-wrap items-center justify-between gap-3">
         <h1 className="mb-0!">Your paintings</h1>
-        <form action={signOut}><Button variant="outline">Sign out</Button></form>
+        <Inactivity dashboard />
       </div>
       <dl aria-label="Collection summary" className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {summary.map(([label, count]) => (

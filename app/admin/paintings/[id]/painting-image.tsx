@@ -41,9 +41,10 @@ function attach(control: HTMLInputElement, file: File) {
   control.files = transfer.files;
 }
 
-export function PaintingImage({ painting, setBlocked }: {
+export function PaintingImage({ painting, setBlocked, setSelected }: {
   painting: Painting;
   setBlocked: (blocked: boolean) => void;
+  setSelected: (selected: boolean) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const choose = useRef<HTMLButtonElement>(null);
@@ -99,6 +100,7 @@ export function PaintingImage({ painting, setBlocked }: {
     }
     reset();
     setFile(next);
+    setSelected(true);
     setBlocked(true);
     const problem = photoError(next, true);
     if (problem) return reject(problem);
@@ -120,6 +122,7 @@ export function PaintingImage({ painting, setBlocked }: {
 
   function remove() {
     reset();
+    setSelected(false);
     choose.current?.focus();
   }
 

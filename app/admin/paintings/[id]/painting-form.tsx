@@ -1,4 +1,5 @@
 'use client';
+import { UnsavedChanges } from '../../unsaved-changes';
 import { PaintingImage, photoError } from './painting-image';
 import { useActionState, useState } from 'react';
 import { savePainting, type ActionState } from '../../actions';
@@ -9,15 +10,19 @@ import { Input } from '@/components/ui/input';
 type Result = ActionState & { revision: number; visibility?: string };
 
 export function PaintingForm({ painting: p }: { painting: Painting }) {
+  const [selected, setSelected] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const [edited, setEdited] = useState(false);
   const [state, action, pending] = useActionState(
     async (previous: Result, form: FormData): Promise<Result> => {
-      setEdited(false);
       // Reject oversized files before Next's request limit can abort the action.
       const photo = form.get('photo');
       const error = photo instanceof File && (photo.name || photo.size) ? photoError(photo) : undefined;
       const result: ActionState = error ? { error } : await savePainting(p.id, {}, form);
+      if (result.success) {
+        setEdited(false);
+        setSelected(false);
+      }
       return {
         ...result,
         visibility: String(form.get('visibility') ?? ''),
@@ -32,10 +37,19 @@ export function PaintingForm({ painting: p }: { painting: Painting }) {
     // Keep the original DOM (including FileList) until a confirmed save.
     <form action={action} className="admin-form" onReset={event => event.preventDefault()}
       onSubmit={event => { if (blocked) event.preventDefault(); }}
-      onChange={() => setEdited(true)}>
+      onChange={event => {
+        const fields = Array.from(event.currentTarget.elements);
+        setEdited(fields.some(field => {
+          if (field instanceof HTMLSelectElement) return field.value !== p.availability;
+          if (field instanceof HTMLTextAreaElement) return field.value !== field.defaultValue;
+          return field instanceof HTMLInputElement && field.type !== 'file' &&
+            (field.validity.badInput || field.value !== field.defaultValue);
+        }));
+      }}>
+      <UnsavedChanges dirty={edited || selected} saving={pending} />
       <fieldset key={state.revision} disabled={pending}>
         <div className="editor-grid">
-          <PaintingImage painting={p} setBlocked={setBlocked} />
+          <PaintingImage painting={p} setBlocked={setBlocked} setSelected={setSelected} />
           <div>
             <h2>The details</h2>
             <label>Title <span>(optional)</span>
@@ -79,7 +93,7 @@ export function PaintingForm({ painting: p }: { painting: Painting }) {
         {!pending && state.error && <p role="alert" className="error-message">
           {state.visibility && `Save attempt (${state.visibility}): `}{state.error}
         </p>}
-        {!pending && !edited && state.success && <p role="status" className="success-message">{state.success}</p>}
+        {!pending && !edited && !selected && state.success && <p role="status" className="success-message">{state.success}</p>}
       </div>
     </form>
   );

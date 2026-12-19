@@ -42,6 +42,8 @@ const assets = new Map([
   ['/artwork/tall', ['image/png', await image(20, 100)]],
   ['/artwork/wide', ['image/png', await image(100, 20)]],
 ]);
+assets.set('/timer', assets.get('/studio'));
+assets.set('/admin/login', ['text/html', '<!doctype html><title>Login</title>']);
 const server = createServer((request, response) => {
   const url = new URL(request.url, 'http://localhost');
   if (url.pathname === '/result') server.emit('result', url.searchParams.get('status'));
