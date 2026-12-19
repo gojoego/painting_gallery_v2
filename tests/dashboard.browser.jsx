@@ -6,9 +6,9 @@ function check(value, message) {
   if (!value) throw new Error(message);
 }
 const paintings = [
-  { id: 'tall', photo_path: 'private-a', title: 'W'.repeat(200), visibility: 'hidden', availability: 'sold' },
-  { id: 'wide', photo_path: 'private-b', title: 'Landscape', visibility: 'published', availability: 'available' },
-  { id: 'blank', title: null, visibility: 'draft', availability: 'available' },
+  { id: 'tall', medium: 'Oil on canvas', price_cents: 1200, created_at: '2026-01-03', photo_path: 'private-a', title: 'W'.repeat(200), visibility: 'hidden', availability: 'sold' },
+  { id: 'wide', medium: 'Oil on linen', price_cents: null, created_at: '2026-01-02', photo_path: 'private-b', title: 'Landscape', visibility: 'published', availability: 'available' },
+  { id: 'blank', medium: null, price_cents: 500, created_at: '2026-01-01', title: null, visibility: 'draft', availability: 'available' },
 ];
 let queries = 0;
 let rows = paintings;
@@ -31,6 +31,61 @@ async function choose(index) {
   await tick();
   selected(index);
   check(document.activeElement === button, 'focus retained');
+}
+
+function summary() {
+  return [...document.querySelectorAll('dl > div')].map(card =>
+    card.querySelector('dt').textContent + '=' + card.querySelector('dd').textContent).join(',');
+}
+
+async function checkManagement() {
+  const search = document.querySelector('input[type=search]');
+  const [visibility, availability, sort] = document.querySelectorAll('select');
+  const reset = [...document.querySelectorAll('button')].find(button => button.textContent === 'Reset filters');
+  const count = document.querySelector('[role=status]');
+  const totals = 'Total paintings=3,Published=1,Available=2,Sold=1';
+  const order = () => links().map(link => link.pathname.split('/').pop()).join(',');
+  check(summary() === totals, 'collection totals');
+  for (const field of [search, visibility, availability, sort, reset]) {
+    field.focus();
+    check(field === document.activeElement && field.tabIndex === 0, 'control keyboard access');
+    if (field !== reset) check(field.labels.length === 1, 'control label');
+  }
+  async function change(field, value) {
+    const prototype = field === search ? HTMLInputElement.prototype : HTMLSelectElement.prototype;
+    Object.getOwnPropertyDescriptor(prototype, 'value').set.call(field, value);
+    field.dispatchEvent(new Event(field === search ? 'input' : 'change', { bubbles: true }));
+    await tick();
+  }
+  for (const [value, expected] of Object.entries({
+    oldest: 'blank,wide,tall', az: 'wide,blank,tall', za: 'tall,blank,wide',
+    low: 'blank,tall,wide', high: 'tall,blank,wide', newest: 'tall,wide,blank',
+  })) {
+    await change(sort, value);
+    check(order() === expected, 'dashboard sort ' + value);
+  }
+  await change(search, 'dSCa');
+  check(order() === 'wide', 'title search');
+  await change(search, 'UnTiT');
+  check(order() === 'blank', 'untitled search');
+  await change(search, 'IL on');
+  await change(sort, 'oldest');
+  check(order() === 'wide,tall' && count.textContent === '2 paintings', 'medium and sort');
+  await change(visibility, 'hidden');
+  await change(availability, 'sold');
+  for (const view of [0, 1]) {
+    await choose(view);
+    check(order() === 'tall' && count.textContent === '1 painting', 'combined filters');
+    check(summary() === totals && document.documentElement.scrollWidth <= innerWidth, 'mobile totals');
+  }
+  await change(availability, 'available');
+  check(!links().length && count.textContent === '0 paintings' && summary() === totals &&
+    document.querySelector('.empty-state').textContent.includes('No matching paintings'), 'no results');
+  reset.click();
+  await tick();
+  selected(1);
+  check(!search.value && !visibility.value && !availability.value && sort.value === 'newest' &&
+    order() === 'tall,wide,blank' && count.textContent === '3 paintings', 'reset controls and results');
 }
 
 async function run() {
@@ -95,6 +150,7 @@ async function run() {
     target.focus();
     check(document.activeElement === target && target.tabIndex === 0, 'keyboard focus');
   }
+  await checkManagement();
   check(queries === 1, 'view changes fetched data');
   for (const button of document.querySelectorAll('form button')) button.click();
   await tick();
@@ -108,6 +164,8 @@ async function run() {
   await choose(1);
   rows = [];
   await render('empty');
+  check(summary() === 'Total paintings=0,Published=0,Available=0,Sold=0', 'empty totals');
+  check(document.querySelector('.empty-state').textContent.includes('Your next painting'), 'empty message');
   check(!links().length && document.querySelector('.empty-state') && document.body.textContent.includes('Create a painting'), 'empty');
   await choose(1);
   check(document.querySelector('.empty-state'), 'empty list');
