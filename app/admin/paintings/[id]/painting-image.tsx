@@ -1,0 +1,88 @@
+/* eslint-disable @next/next/no-img-element */
+import { useEffect, useRef, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { type Painting, titleOf } from '@/lib/painting';
+
+const formats = new Map([
+  ['image/jpeg', 'JPEG'],
+  ['image/png', 'PNG'],
+  ['image/webp', 'WebP'],
+]);
+
+export function photoError(file: File) {
+  if (!file.size) return 'Choose a non-empty image.';
+  if (!formats.has(file.type)) return 'Use a JPEG, PNG, or WebP photo.';
+  if (file.size > 3 * 1024 * 1024) return 'Choose a photo up to 3 MB.';
+}
+
+function fileSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+}
+
+function Preview({ file }: { file: File }) {
+  const image = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    const url = URL.createObjectURL(file);
+    image.current!.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  return <img ref={image} className="editor-preview" alt="Preview of selected image" />;
+}
+
+export function PaintingImage({ painting }: { painting: Painting }) {
+  const input = useRef<HTMLInputElement>(null);
+  const choose = useRef<HTMLButtonElement>(null);
+  const [file, setFile] = useState<File>();
+
+  const error = file && photoError(file);
+
+  function select(control: HTMLInputElement) {
+    const next = control.files?.[0];
+    if (next) {
+      setFile(next);
+    } else if (file) {
+      // Some pickers report cancellation as an empty change.
+      const previous = new DataTransfer();
+      previous.items.add(file);
+      control.files = previous.files;
+    }
+  }
+
+  function remove() {
+    input.current!.value = '';
+    setFile(undefined);
+    choose.current?.focus();
+  }
+
+  return (
+    <div className="min-w-0">
+      <h2>Painting photo</h2>
+      {painting.photo_path && <>
+        <h3>Saved image</h3>
+        <img className="editor-preview"
+          src={`/artwork/${painting.id}?v=${encodeURIComponent(painting.photo_path)}`}
+          alt={titleOf(painting)} />
+      </>}
+      <input hidden ref={input} name="photo" type="file" accept={[...formats.keys()].join(',')}
+        onChange={event => select(event.currentTarget)} />
+      <div className="flex flex-wrap gap-3">
+        <Button type="button" ref={choose} variant="outline" aria-describedby="photo-help"
+          onClick={() => input.current?.click()}>
+          {file ? 'Change image' : 'Choose image'}
+        </Button>
+        {file && <Button type="button" variant="outline" onClick={remove}>Remove selection</Button>}
+      </div>
+      <p id="photo-help" className="muted">One JPEG, PNG, or WebP, up to 3 MB. The full canvas is always shown. Photos stay private until published.</p>
+      <div aria-live="polite">
+        {file && <>
+          <h3>{painting.photo_path ? 'Replacement image' : 'Selected image'} (unsaved)</h3>
+          <p className="[overflow-wrap:anywhere]"><bdi>{file.name}</bdi> · {formats.get(file.type) ?? 'Unsupported format'} · {fileSize(file.size)}</p>
+          {error ? <p role="alert" className="error-message">{error}</p> : <Preview file={file} />}
+        </>}
+      </div>
+    </div>
+  );
+}
