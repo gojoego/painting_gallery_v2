@@ -1,12 +1,10 @@
 // Run from the project root with CHROME set to a Chromium executable.
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
-import { once } from 'node:events';
-import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import assert from 'node:assert/strict';
+import { runSmokeBrowser } from './smoke-browser.mjs';
 import postcss from 'postcss';
 import tailwind from '@tailwindcss/postcss';
 import sharp from 'sharp';
@@ -52,20 +50,9 @@ const server = createServer((request, response) => {
   response.end(body);
 });
 const dir = mkdtempSync(join(tmpdir(), 'dashboard-'));
-server.listen(0, '127.0.0.1');
-await once(server, 'listening');
-const browser = spawn(process.env.CHROME || 'chromium', [
-  '--headless', '--disable-background-networking', '--no-first-run', '--user-data-dir=' + dir,
-  'http://127.0.0.1:' + server.address().port,
-], { stdio: 'ignore' });
 try {
-  const [result] = await once(server, 'result', { signal: AbortSignal.timeout(30000) });
-  assert.equal(result, 'PASS');
+  await runSmokeBrowser(server, ['--user-data-dir=' + dir]);
   console.log('Passed dashboard authorization, layout and preference checks');
 } finally {
-  server.close();
-  const closed = once(browser, 'close');
-  browser.kill();
-  await closed;
   rmSync(dir, { recursive: true, force: true });
 }

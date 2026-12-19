@@ -1,16 +1,14 @@
 // Run from the repository root with CHROME set to a Chromium executable.
 // Bundle only the client editor with a simulated server action, using tsx's esbuild.
 import { createRequire } from 'node:module';
-import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { once } from 'node:events';
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import postcss from 'postcss';
 import tailwind from '@tailwindcss/postcss';
-import assert from 'node:assert/strict';
+import { runSmokeBrowser } from './smoke-browser.mjs';
 
 const { build } = createRequire(import.meta.resolve('tsx'))('esbuild');
 const bundle = await build({
@@ -65,22 +63,9 @@ try {
         response.writeHead(404).end();
       }
     });
-    server.listen(0, '127.0.0.1');
-    await once(server, 'listening');
-    const browser = spawn(process.env.CHROME || 'chromium', [
-      '--headless', '--disable-background-networking', '--no-first-run',
+    await runSmokeBrowser(server, [
       '--window-size=' + width + ',900', '--user-data-dir=' + join(dir, 'browser-' + width),
-      'http://127.0.0.1:' + server.address().port + '/index.html?width=' + width,
-    ], { stdio: 'ignore' });
-    try {
-      const [status] = await once(server, 'result', { signal: AbortSignal.timeout(30000) });
-      assert.equal(status, 'PASS');
-    } finally {
-      server.close();
-      const closed = once(browser, 'close');
-      browser.kill();
-      await closed;
-    }
+    ], '/index.html?width=' + width);
     console.log('Passed painting form checks at window width', width);
   }
 } finally {
