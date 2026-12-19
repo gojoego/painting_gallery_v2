@@ -5,12 +5,18 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { biographyLimit } from '@/lib/biography';
 import { profileFeedback, type Draft } from './feedback';
+import { UnsavedChanges } from '../unsaved-changes';
 import { saveProfile } from './actions';
 
 type Props = { name: string; biography: string; version: string };
 
 export function ProfileForm({ name, biography: initialBio, version }: Props) {
-  const [state, action, pending] = useActionState(saveProfile, {
+  const [baseline, setBaseline] = useState({ value: name, biography: initialBio });
+  const [state, action, pending] = useActionState(async (...args: Parameters<typeof saveProfile>) => {
+    const result = await saveProfile(...args);
+    if (result.saved) setBaseline({ value: result.value, biography: result.biography });
+    return result;
+  }, {
     value: name, biography: initialBio, version,
   });
   const [draft, setDraft] = useState<Draft>();
@@ -21,6 +27,7 @@ export function ProfileForm({ name, biography: initialBio, version }: Props) {
 
   return (
     <form action={action} className="admin-form max-w-lg" noValidate>
+      <UnsavedChanges dirty={value !== baseline.value || biography !== baseline.biography} saving={pending} />
       <input type="hidden" name="version" value={state.version} />
       <label>
         Display name <span>(up to 80 characters)</span>
