@@ -39,11 +39,19 @@ test('painting saves authorize, validate and reconcile replacement photos', asyn
       };
     },
   };
-  substitute('../lib/auth/server', {});
-  substitute('../lib/db', { requireArtist() {
-    if (mode === 'denied') throw new Error('denied');
-    return db;
-  } });
+  substitute('server-only', {});
+  substitute('../lib/auth/server', { getAuth: () => ({
+    token: async () => ({ data: mode === 'signed-out' ? null : { token: 'test' } }),
+  }) });
+  substitute('@neon/neon-js', { createClient: () => ({
+    ...db,
+    rpc(name: string) {
+      assert.equal(name, 'is_artist');
+      if (mode === 'timeout') throw new Error('private backend details');
+      if (mode === 'unavailable') return { error: new Error('internal details') };
+      return { data: mode !== 'denied' };
+    },
+  }) });
   substitute('next/cache', { revalidatePath() { events.push('refresh'); } });
   substitute('../lib/storage', {
     uploadPaintingPhoto(path: string, content: Buffer) {
@@ -62,7 +70,18 @@ test('painting saves authorize, validate and reconcile replacement photos', asyn
   form.set('availability', 'sold');
   form.set('visibility', 'draft');
   const save = () => savePainting(id, {}, form);
-  await assert.rejects(save, /denied/);
+  await assert.rejects(save, { digest: 'NEXT_REDIRECT;replace;/admin/login?denied=1;307;' });
+  mode = 'signed-out';
+  await assert.rejects(save, { digest: 'NEXT_REDIRECT;replace;/admin/login;307;' });
+  for (mode of ['unavailable', 'timeout']) {
+    assert.deepEqual(await save(), {
+      error: 'Could not confirm the save. Check the painting before trying again.',
+    });
+  }
+  assert.deepEqual(events, []);
+  mode = 'ok';
+  assert.match((await save()).success!, /Draft saved/);
+  assert.deepEqual(events.splice(0), ['update', 'refresh']);
   mode = 'offline';
   assert.match((await save()).error!, /load/);
   mode = 'ok';

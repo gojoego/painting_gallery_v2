@@ -9,11 +9,15 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 50));
 const root = createRoot(document.querySelector('div'));
 let painting = { id: 'test', medium: 'Old', depth: 1, availability: 'available', price_cents: null };
 const render = () => root.render(<PaintingForm painting={painting} />);
+let accessUnavailable = false;
 let writes = 0;
 let submissions = 0;
 window.save = async (_, previous, form) => {
   submissions++;
   await tick();
+  if (accessUnavailable) {
+    return { error: 'Could not confirm the save. Check the painting before trying again.' };
+  }
   const parsed = paintingSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: 'Invalid price' };
   const values = parsed.data;
@@ -53,12 +57,16 @@ async function run() {
   const file = new File(['photo'], 'sample.png', { type: 'image/png' });
   transfer.items.add(file);
   field('photo').files = transfer.files;
+  accessUnavailable = true;
+  await failure('hidden', 'Could not confirm the save');
+  check(form.isConnected && field('photo').files[0] === file, 'editor reset after access check failed');
+  accessUnavailable = false;
   await failure('hidden', 'Database failure');
   check(field('photo').files[0] === file, 'lost selected file');
   submit('hidden');
   await tick();
   await tick();
-  check(submissions === 4 && writes === 2, 'duplicate submission');
+  check(submissions === 5 && writes === 2, 'duplicate submission');
   check(form.querySelector('[role=status]') && !field('photo').files.length, 'successful save');
   check(field('title').value === 'New' && painting.visibility === 'hidden', 'saved values');
   field('availability').value = 'available';
