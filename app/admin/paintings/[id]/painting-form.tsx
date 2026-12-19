@@ -1,8 +1,8 @@
 'use client';
-/* eslint-disable @next/next/no-img-element */
+import { PaintingImage } from './painting-image';
 import { useActionState, useState } from 'react';
 import { savePainting, type ActionState } from '../../actions';
-import { type Painting, titleOf } from '@/lib/painting';
+import { type Painting } from '@/lib/painting';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
@@ -34,15 +34,7 @@ export function PaintingForm({ painting: p }: { painting: Painting }) {
       onChange={() => setEdited(true)}>
       <fieldset key={state.revision} disabled={pending}>
         <div className="editor-grid">
-          <div>
-            <h2>Painting photo</h2>
-            {p.photo_path && <img className="editor-preview"
-              src={`/artwork/${p.id}?v=${encodeURIComponent(p.photo_path)}`} alt={titleOf(p)} />}
-            <label>{p.photo_path ? 'Replace photo' : 'Upload photo'}
-              <Input name="photo" type="file" accept="image/jpeg,image/png,image/webp" />
-            </label>
-            <p className="muted">One JPEG, PNG, or WebP, up to 3 MB. The full canvas is always shown. Photos stay private until published.</p>
-          </div>
+          <PaintingImage painting={p} />
           <div>
             <h2>The details</h2>
             <label>Title <span>(optional)</span>
