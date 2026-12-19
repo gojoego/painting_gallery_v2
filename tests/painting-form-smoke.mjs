@@ -1,13 +1,14 @@
 // Run from the repository root with CHROME set to a Chromium executable.
 // Bundle only the client editor with a simulated server action, using tsx's esbuild.
 import { createRequire } from 'node:module';
-import { execFileSync } from 'node:child_process';
+import { createServer } from 'node:http';
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import sharp from 'sharp';
 import postcss from 'postcss';
 import tailwind from '@tailwindcss/postcss';
-import assert from 'node:assert/strict';
+import { runSmokeBrowser } from './smoke-browser.mjs';
 
 const { build } = createRequire(import.meta.resolve('tsx'))('esbuild');
 const bundle = await build({
@@ -32,15 +33,39 @@ try {
   const { css } = await postcss([tailwind()]).process(readFileSync(from, 'utf8'), { from });
   writeFileSync(join(dir, 'editor.css'), css);
   writeFileSync(join(dir, 'index.html'),
-    '<!doctype html><link rel="stylesheet" href="editor.css"><body><div class="page-section editor"></div><script src="editor.js"></script>');
+    '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="editor.css"><body><div class="page-section editor"></div><script src="editor.js"></script>');
+  // Repeatable high-detail phone photo with a 90-degree EXIF rotation.
+  const pixels = Buffer.alloc(3000 * 2000 * 3);
+  let seed = 1;
+  for (let i = 0; i < pixels.length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    pixels[i] = seed >>> 24;
+  }
+  const photo = await sharp(pixels, { raw: { width: 3000, height: 2000, channels: 3 } })
+    .withMetadata({ orientation: 6 }).jpeg({ quality: 95 }).toBuffer();
   for (const width of [1280, 390]) {
-    const output = execFileSync(process.env.CHROME || 'chromium', [
-      '--headless', '--disable-background-networking', '--no-first-run',
-      '--window-size=' + width + ',900',
-      '--user-data-dir=' + join(dir, 'browser-' + width), '--virtual-time-budget=5000',
-      '--dump-dom', 'file://' + join(dir, 'index.html') + '?width=' + width,
-    ], { encoding: 'utf8', timeout: 30000 });
-    assert.equal(output.match(/<title>(.*?)<\/title>/)?.[1], 'PASS');
+    // Real time lets native decoders and encoders finish independently of JS timers.
+    const server = createServer((request, response) => {
+      const path = request.url.split('?')[0];
+      if (path === '/photo.jpg') {
+        response.setHeader('Content-Type', 'image/jpeg');
+        response.end(photo);
+      } else if (path === '/measurement') {
+        console.log('JPEG bytes', photo.length, 'to', Number(request.url.split('?')[1]));
+        response.end();
+      } else if (path === '/result') {
+        response.end();
+        server.emit('result', new URL(request.url, 'http://localhost').searchParams.get('status'));
+      } else if (['/index.html', '/editor.js', '/editor.css'].includes(path)) {
+        response.setHeader('Content-Type', { html: 'text/html', css: 'text/css', js: 'text/javascript' }[path.split('.')[1]]);
+        response.end(readFileSync(join(dir, path)));
+      } else {
+        response.writeHead(404).end();
+      }
+    });
+    await runSmokeBrowser(server, [
+      '--window-size=' + width + ',900', '--user-data-dir=' + join(dir, 'browser-' + width),
+    ], '/index.html?width=' + width);
     console.log('Passed painting form checks at window width', width);
   }
 } finally {

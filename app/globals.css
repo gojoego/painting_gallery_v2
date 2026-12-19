@@ -11,3 +11,37 @@
 .wordmark, .eyebrow, .about h1, .artist-note p, footer small { overflow-wrap: anywhere; }
 
 @media(max-width:800px){.editor-preview{max-height:min(260px,40vh)}}
+
+.studio-grid {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:32px 18px;
+  margin-top:35px;
+}
+.studio-grid > .empty-state { grid-column:1/-1 }
+.studio-grid > a { display:flex; flex-wrap:wrap; align-content:start; align-items:center; gap:8px; font-size:12px }
+.studio-grid .admin-list-thumbnail { width:100%; height:auto; aspect-ratio:1; padding:12px; font-size:12px; grid-template:100% / 100% }
+.studio-grid strong { width:100%; margin-top:6px; overflow-wrap:anywhere; font:20px/1.25 Georgia,serif }
+:is(.studio-grid,.admin-list) > a:is(:hover,:focus-visible) strong { text-decoration:underline; text-underline-offset:4px }
+@media(min-width:380px) { .studio-grid { grid-template-columns:repeat(2,minmax(0,1fr)) } }
+@media(min-width:700px) { .studio-grid { grid-template-columns:repeat(3,minmax(0,1fr)) } }
+@media(min-width:1100px) { .studio-grid { grid-template-columns:repeat(4,minmax(0,1fr)); column-gap:28px } }
+
+.studio-filters {
+  display:grid;
+  grid-template-columns:minmax(0,2fr) repeat(2,minmax(125px,1fr)) minmax(170px,1.3fr) auto;
+  gap:14px;
+  align-items:end;
+  margin-top:24px;
+}
+.studio-filters label { min-width:0; font-size:13px }
+.studio-filters :is(input,select) { margin-top:5px }
+.studio-filters select { width:100%; min-height:44px; background:white; border:1px solid #d6d3d1; border-radius:6px; padding:8px; font-size:16px }
+.studio-filters select:focus-visible { outline:2px solid #676c46; outline-offset:3px }
+@media(max-width:960px) {
+  .studio-filters { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .studio-filters label:first-child { grid-column:1/-1 }
+}
+@media(max-width:440px) {
+  .studio-filters { grid-template-columns:minmax(0,1fr) }
+}

@@ -79,6 +79,48 @@ before release. For SQL regression tests, run `neon psql development`,
 then `\set ON_ERROR_STOP on` and `\i neon/tests/rls.sql` in psql.
 The suite rolls back its fixtures. Hosting changes require no migrations.
 
+### Painting photos
+
+Choose or drop one static JPEG, PNG, or WebP in the artist editor. Originals
+can be up to 20 MiB and 40 million pixels. The browser checks the first
+1 MiB for format and dimensions before decoding. Unusual headers, animation
+or excessive metadata can require exporting a standard still image first.
+
+Files up to 4 MiB are submitted unchanged. For larger originals the browser
+uses EXIF orientation and an sRGB canvas, fits the whole image within
+2400 × 2400 without upscaling, and tries quality settings 0.96, 0.92 and
+0.88 in order. JPEG stays JPEG. PNG and WebP use WebP with alpha, or PNG
+if the browser falls back to it. The editor previews the actual upload.
+The original on disk is untouched. If preparation fails, choose a smaller
+copy or remove the selection. A failed save retains the prepared file.
+
+One 40-million-pixel RGBA bitmap alone can need about 153 MiB. Large
+decodes run serially and release the bitmap before encoding. Browser
+memory and color management vary, especially on mobile and wide-gamut
+displays. Review the preview before saving.
+
+The server independently limits each image to 4 MiB and the complete
+Server Action body to 4,400,000 bytes. Sharp verifies the decoded format,
+page count and pixel limit, orients, fits within 2400 × 2400, strips
+metadata and encodes WebP at quality 88 before private storage.
+
+#### Check uploads on development
+
+Run `CHROME=/path/to/chromium node tests/painting-form-smoke.mjs` for
+the local browser tests. For manual checks use only synthetic artwork
+and the Neon development branch.
+
+1. Try the keyboard picker and desktop drop zone. Drop two files, a
+   folder and an unsupported file. Check recovery and focus after removal.
+2. On a phone and desktop, select a rotated JPEG over 4 MiB and a
+   transparent PNG. Check orientation, edges, colors and transparency.
+   Change or cancel during preparation and confirm the saved photo remains.
+3. Verify save is blocked during preparation. Force a validation failure,
+   correct the fields and retry. Inspect the request size and reload to
+   verify the new photo. Test the 4 MiB and 20 MiB boundaries.
+4. Repeat the signed-out, non-artist and visibility checks above. Verify
+   replaced images are private and the saved WebP contains no source metadata.
+
 ### Verify migrations through the Neon Data API
 
 After a migration changes exposed schemas, tables, columns or functions,
