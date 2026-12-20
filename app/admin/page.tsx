@@ -12,13 +12,14 @@ export const dynamic = 'force-dynamic';
 export async function generateMetadata() {
   return adminMetadata('Artist studio');
 }
-export default async function Admin() {
+export default async function Admin({ searchParams }: { searchParams: Promise<{ deleted?: string }> }) {
   const db = await requireArtist();
   const { data, error } = await db.from('paintings')
     .select('id,title,medium,visibility,availability,price_cents,created_at,photo_path')
     .order('created_at', { ascending: false }).order('id', { ascending: true });
   if (error) throw new Error('Unable to load paintings. Please try again.');
 
+  const { deleted } = await searchParams;
   const paintings = data ?? [];
   const summary = [
     ['Total paintings', paintings.length],
@@ -47,6 +48,8 @@ export default async function Admin() {
         <h1 className="mb-0!">Your paintings</h1>
         <Inactivity dashboard />
       </div>
+      {deleted === 'yes' && <p role="status" className="success-message">Painting deleted.</p>}
+      {deleted === 'cleanup' && <p role="alert" className="notice">Painting deleted. Some private photos still need storage cleanup.</p>}
       <dl aria-label="Collection summary" className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {summary.map(([label, count]) => (
           <div key={label} className="rounded-md border border-[#deded5] bg-[#f0efe9] px-4 py-3">

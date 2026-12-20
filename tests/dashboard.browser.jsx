@@ -93,7 +93,7 @@ async function checkManagement() {
 async function run() {
   const denied = new Error('denied');
   window.artist = () => { throw denied; };
-  check(await Admin().catch(error => error) === denied, 'artist guard');
+  check(await Admin({ searchParams: Promise.resolve({}) }).catch(error => error) === denied, 'artist guard');
   window.artist = () => ({
     from(table) { check(table === 'paintings', 'collection'); return this; },
     select() { return this; },
@@ -108,7 +108,7 @@ async function run() {
     },
   });
   async function render(key) {
-    const page = await Admin();
+    const page = await Admin({ searchParams: Promise.resolve({}) });
     root.render(<div key={key}>{page}</div>);
     await tick();
   }
