@@ -351,3 +351,95 @@ About text. Never reapply it. Confirm one row with
 `SELECT count(*) FROM public.artist_profile;` and verify
 public Data API access before releasing the app. The editor requires this
 row at runtime. Keep the regression suite on development only.
+
+## Managing artwork
+
+In the editor, choose the upload destination before selecting or dropping a file.
+With an existing image the default replaces the first photograph. Choose the
+add option to keep it and append another. Save one file at a time, up to six
+photos including the primary. Move a photo or choose **Make primary** and save.
+Removing the last photo requires a replacement or leaving published visibility.
+Thumbnails and the homepage use the primary. Visitors can choose other photos
+on the detail page.
+
+The public gallery starts newest first. Use **Gallery order** to drag works
+or move them with buttons, then save. Publishing or republishing puts a work
+first. Hiding, unpublishing or deleting removes it. Dashboard sorting is local
+to the dashboard. Collections and featured works follow gallery order. The
+homepage uses up to three published featured works, including sold works,
+with the first as hero. With none selected it uses the first three published works.
+
+Create or edit a collection or series in Collections. Give it a unique name
+and optional description. Assign one collection per painting or leave it
+unassigned. Only collections with published paintings appear publicly.
+Deleting a collection unassigns its paintings and keeps their photos.
+
+**Delete painting** permanently removes the saved work after confirmation.
+If a save, delete or reorder reports a conflict, inspect the current version
+in another tab before reloading. A reload discards unsaved changes.
+
+### Storage and concurrent edits
+
+The sole primary reference is paintings.photo_path. Ordered secondary_paths
+and the primary change in one revision-checked row update. The database
+derives photo_ids in display order from a permanent registry of single-use
+private keys scoped to the painting ID. Keep the registry and lifecycle
+receipts even after deletion. The artwork route resolves a photo UUID against
+the current RLS-visible row. Never pass bucket paths as request parameters.
+
+Confirm a revision-matched database deletion or its matching lifecycle
+receipt before removing objects. A cleanup warning means the painting was
+deleted but some private files may remain. After an uncertain write, reconcile
+the current attachments. Retain objects when in doubt. Before manual cleanup,
+drain writers and verify that no primary or secondary reference exists and
+no upload is in flight. Never reuse a retired key or painting ID.
+
+### Database-first release and rollback
+
+Repeat these steps separately for each approved environment. Complete
+development checks before requesting production approval.
+
+1. Confirm the target branch and database, a recoverable backup of database
+   and media, and migrations through 202612180001. Pause artist writes and
+   drain old requests. Check existing keys match their painting ID and are
+   unique. Inspect the schema before resuming a partial rollout.
+2. Apply only pending files in neon/migrations in this order, stopping on
+   any error. Each file commits separately.
+   1. 202612200001_painting_lifecycle.sql
+   2. 202612200002_painting_photos.sql
+   3. 202612200003_featured_paintings.sql
+   4. 202612200004_collections.sql
+   5. 202612200005_gallery_order.sql
+3. Refresh that database's Data API schema cache as described above. On
+   development use `neon data-api refresh-schema --branch development --database neondb`.
+   Verify actual anonymous published queries including photo_ids, featured,
+   collection_id and gallery_rank, collection reads and denial of receipts,
+   key registry and reorder_gallery. With a development artist verify revision
+   reads and a stale reorder returning false. Run neon/tests/rls.sql on
+   development only with ON_ERROR_STOP and verify ROLLBACK. Sequence numbers
+   can advance during tests without affecting relative order.
+4. Only after schema and API verification release the matching application,
+   retire old editor sessions, smoke-test and reopen writes. The old app
+   can read primary images throughout. Triggers support legacy single-photo
+   replacements but reject legacy primary changes after a work has ever
+   had secondary photos. Old clients lack revision checks and ignore new
+   presentation settings. Avoid mixed editor versions.
+5. For rollback pause writes, retain the additive schema and media, and use
+   the previous app for reads while repairing forward. Do not drop columns
+   or restore an older database over newer storage. A database restore alone
+   cannot recover removed files.
+
+### Development smoke checks
+
+- Use disposable artwork and both artist and non-artist sessions. Verify
+  protected routes and mutation denials. Test portrait and landscape photos
+  on mobile and desktop, all six slots, failed saves, replacement, promotion,
+  removal and keyboard detail navigation. Check anonymous primary and secondary
+  requests for hidden, draft, removed and deleted photos return 404.
+- Feature a sold work, change publication and order, and check hero, fallback,
+  collection filters and the complete gallery. Rename and remove a collection
+  and verify paintings remain. Exercise drag and keyboard ordering.
+- Open stale editors and competing order pages. Verify stale saves, deletions
+  and reorders fail safely. Cancel deletion, then confirm on a disposable work.
+  Check dashboard counts, detail access and private cleanup. Verify profile
+  editing and sign-out still work.
