@@ -41,10 +41,11 @@ function attach(control: HTMLInputElement, file: File) {
   control.files = transfer.files;
 }
 
-export function PaintingImage({ painting, setBlocked, setSelected }: {
+export function PaintingImage({ painting, setBlocked, setSelected, setReordered }: {
   painting: Painting;
   setBlocked: (blocked: boolean) => void;
   setSelected: (selected: boolean) => void;
+  setReordered: (changed: boolean) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const choose = useRef<HTMLButtonElement>(null);
@@ -56,10 +57,28 @@ export function PaintingImage({ painting, setBlocked, setSelected }: {
   const [ready, setReady] = useState<File>();
   const job = useRef<AbortController | null>(null);
   useEffect(() => () => job.current?.abort(), []);
-  const cancelLabel = painting.photo_path ? 'Cancel replacement' : 'Remove selection';
+  const saved = painting.photo_ids ?? [];
+  const [order, setOrder] = useState<string[]>();
+  const images = order ?? saved;
+  const [target, setTarget] = useState<string>();
+  const destination = target ?? images[0] ?? 'add';
+  const replacing = destination !== 'add';
+  const cancelLabel = replacing ? 'Cancel replacement' : 'Remove selection';
   const selectionLabel = error ? 'Rejected image'
     : !ready ? 'Preparing image...'
-    : painting.photo_path ? 'Replacement image (unsaved)' : 'Selected image (unsaved)';
+    : replacing ? 'Replacement image (unsaved)' : 'Selected image (unsaved)';
+
+  function arrange(next: string[]) {
+    setOrder(next);
+    setReordered(next.join() !== saved.join());
+    setTarget(undefined);
+  }
+
+  function move(index: number, to: number) {
+    const next = [...images];
+    next.splice(to, 0, ...next.splice(index, 1));
+    arrange(next);
+  }
 
   function drop(event: DragEvent<HTMLDivElement>) {
     event.preventDefault();
@@ -135,13 +154,34 @@ export function PaintingImage({ painting, setBlocked, setSelected }: {
       onDragLeave={event => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
       }}>
-      <h2>Painting photo</h2>
-      {painting.photo_path && <>
-        <h3>Saved image</h3>
-        <img className="editor-preview"
-          src={`/artwork/${painting.id}?v=${encodeURIComponent(painting.photo_path)}`}
-          alt={titleOf(painting)} />
-      </>}
+      <h2>Photographs · {images.length} of 6</h2>
+      <p className="muted">Save one upload at a time. Changes to the order and removals take effect when you save.</p>
+      {images.map((image, index) => (
+        <div key={image} className="mb-5">
+          <input type="hidden" name="photoId" value={image} />
+          <h3>{index === 0 ? 'Primary photograph' : `Photograph ${index + 1}`}</h3>
+          <img className={index ? 'mb-2 h-32 w-full bg-stone-100 object-contain' : 'editor-preview'}
+            src={`/artwork/${painting.id}?photo=${image}`} alt={titleOf(painting)} />
+          <div role="group" aria-label={`Photograph ${index + 1}`} className="flex flex-wrap gap-2">
+            {index > 0 && <Button type="button" variant="outline" disabled={!!file} onClick={() => move(index, 0)}>Make primary</Button>}
+            {index > 1 && <Button type="button" variant="outline" disabled={!!file} onClick={() => move(index, index - 1)}>Move up</Button>}
+            {index > 0 && index < images.length - 1 && <Button type="button" variant="outline" disabled={!!file} onClick={() => move(index, index + 1)}>Move down</Button>}
+            <Button type="button" variant="outline" disabled={!!file}
+              onClick={() => arrange(images.filter(id => id !== image))}>Remove photo</Button>
+          </div>
+        </div>
+      ))}
+      {saved.filter(id => !images.includes(id)).map(id => <input key={id} type="hidden" name="removedId" value={id} />)}
+      {images.join() !== saved.join() && (
+        <p role="status">Photo changes pending. <button type="button" className="underline" disabled={!!file}
+          onClick={() => arrange(saved)}>Undo photo changes</button></p>
+      )}
+      {images.length > 0 && <label>Next upload
+        <select name="target" value={destination} onChange={event => setTarget(event.target.value)}>
+          {images.length < 6 && <option value="add">Add another photograph</option>}
+          {images.map((id, i) => <option key={id} value={id}>{i ? `Replace photograph ${i + 1}` : 'Replace primary photograph'}</option>)}
+        </select>
+      </label>}
       <input hidden ref={input} name="photo" type="file" accept={[...formats.keys()].join(',')}
         onChange={event => select(event.currentTarget)} />
       <div className={`rounded-md border border-dashed p-4 ${dragging

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 export const pickup = 'Local pickup only in Lewisville, Texas.';
-export type Painting = { id:string; title:string|null; medium:string|null; description:string|null; width:number|null; height:number|null; depth:number|null; price_cents:number|null; availability:'available'|'sold'; visibility:'draft'|'published'|'hidden'; photo_path:string|null };
+export type Painting = { revision?: string; photo_ids?: string[]; id:string; title:string|null; medium:string|null; description:string|null; width:number|null; height:number|null; depth:number|null; price_cents:number|null; availability:'available'|'sold'; visibility:'draft'|'published'|'hidden'; photo_path:string|null };
 export const titleOf = (p: Pick<Painting,'title'>) => p.title?.trim() || 'Untitled';
 export const dimensions = (p:Painting) => p.width && p.height ? `${p.width} × ${p.height}${p.depth ? ` × ${p.depth}` : ''} in` : null;
 export const priceOf = (p:Painting) => p.price_cents === null ? null : new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(p.price_cents/100);

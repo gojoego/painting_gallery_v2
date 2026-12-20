@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { pathsOf } from '@/lib/photos';
 import { requestDb } from '@/lib/db';
 import { getPaintingPhoto } from '@/lib/storage';
 
@@ -10,12 +11,13 @@ const headers = {
 };
 
 export async function GET(
-  _: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
 
-  if (!z.uuid().safeParse(id).success) {
+  const image = new URL(request.url).searchParams.get('photo');
+  if (!z.uuid().safeParse(id).success || (image !== null && !z.uuid().safeParse(image).success)) {
     return new Response(null, { status: 404, headers });
   }
 
@@ -24,7 +26,7 @@ export async function GET(
 
     const { data, error } = await db
       .from('paintings')
-      .select('photo_path')
+      .select('photo_path,secondary_paths,photo_ids')
       .eq('id', id)
       .single();
 
@@ -32,7 +34,9 @@ export async function GET(
       return new Response(null, { status: 404, headers });
     }
 
-    const photo = await getPaintingPhoto(data.photo_path);
+    const path = image ? pathsOf(data)[data.photo_ids.indexOf(image)] : data.photo_path;
+    if (!path) return new Response(null, { status: 404, headers });
+    const photo = await getPaintingPhoto(path);
 
     if (!photo.Body) {
       return new Response(null, { status: 404, headers });

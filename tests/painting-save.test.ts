@@ -17,6 +17,8 @@ test('painting saves authorize, validate and reconcile replacement photos', asyn
   const events: string[] = [];
   let mode = 'denied';
   let stored: string | null = null;
+  const revision = crypto.randomUUID();
+  const imageId = crypto.randomUUID();
   let uploaded = '';
   let bytes: Buffer | undefined;
   const db = {
@@ -29,7 +31,7 @@ test('painting saves authorize, validate and reconcile replacement photos', asyn
         single() {
           if (!update) {
             if (mode === 'offline') throw new Error('offline');
-            return { data: { photo_path: stored } };
+            return { data: { photo_path: stored, revision, secondary_paths: [], photo_ids: stored ? [imageId] : [] } };
           }
           events.push('update');
           if (mode === 'constraint') return { error: { code: '23514' } };
@@ -69,6 +71,7 @@ test('painting saves authorize, validate and reconcile replacement photos', asyn
   for (const name of ['title', 'medium', 'description', 'width', 'height', 'depth', 'price']) {
     form.set(name, '');
   }
+  form.set('revision', revision);
   form.set('availability', 'sold');
   form.set('visibility', 'draft');
   const save = () => savePainting(id, {}, form);
@@ -122,6 +125,8 @@ test('painting saves authorize, validate and reconcile replacement photos', asyn
   assert.match((await save()).success!, /published/);
   assert.equal((await sharp(bytes).metadata()).format, 'webp');
   assert.deepEqual(events.splice(0), ['upload', 'update', 'refresh']);
+  form.set('photoId', imageId);
+  form.set('target', imageId);
   const original = stored;
   assert.ok(original);
   mode = 'constraint';

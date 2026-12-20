@@ -4,6 +4,7 @@ import { redirect, unstable_rethrow } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { requireArtist } from '@/lib/db';
+import { pathsOf } from '@/lib/photos';
 import { deletePaintingPhoto } from '@/lib/storage';
 import type { ActionState } from './actions';
 
@@ -16,9 +17,9 @@ export async function deletePainting(id: string, revision: string, _: ActionStat
   const unknown = { error: 'Deletion could not be confirmed. Check the dashboard before retrying.' };
   let paths: string[];
   try {
-    const { data, error } = await db.from('paintings').select('revision,photo_path').eq('id', id).single();
+    const { data, error } = await db.from('paintings').select('revision,photo_path,secondary_paths,photo_ids').eq('id', id).single();
     if (error || !data || data.revision !== revision) return changed;
-    paths = data.photo_path ? [data.photo_path] : [];
+    paths = pathsOf(data);
   } catch (error) {
     unstable_rethrow(error);
     return unknown;

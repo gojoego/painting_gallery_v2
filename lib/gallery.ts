@@ -11,7 +11,7 @@ export async function publishedPaintings(): Promise<Painting[]> {
   const { data, error } = await db
     .from('paintings')
     .select(
-      'id,title,medium,description,width,height,depth,price_cents,availability,visibility,photo_path',
+      'id,title,medium,description,width,height,depth,price_cents,availability,visibility,photo_path,photo_ids',
     )
     .eq('visibility', 'published')
     .order('created_at', { ascending: false });
