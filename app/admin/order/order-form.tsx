@@ -26,7 +26,7 @@ export function OrderForm({ items, saved }: { items: Item[]; saved: boolean }) {
   return (
     <form action={action}>
       <UnsavedChanges dirty={dirty} saving={pending} />
-      <p role="status">{notice || (saved && 'Gallery order saved.')}</p>
+      <p role="status" className="wrap-anywhere">{notice || (saved && 'Gallery order saved.')}</p>
       {items.map(p => <input key={p.id} type="hidden" name="revision" value={p.revision} />)}
       <ol>
         {rows.map((item, i) => (

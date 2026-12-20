@@ -338,6 +338,28 @@ async function run() {
   button('Cancel replacement').click();
   await tick();
   check(!guarded(), 'image cancellation restored saved state');
+  painting = { ...painting, photo_ids: ['first', 'second', 'third'] };
+  render();
+  await tick();
+  const ids = () => new FormData(form).getAll('photoId').join();
+  button('Make primary').click();
+  await tick();
+  check(ids() === 'second,first,third' && guarded(), 'primary selection');
+  button('Move down').click();
+  await tick();
+  check(ids() === 'second,third,first', 'secondary order');
+  button('Remove photo').click();
+  await tick();
+  check(ids() === 'third,first' && new FormData(form).get('removedId') === 'second', 'staged removal');
+  button('Undo photo changes').click();
+  await tick();
+  check(ids() === 'first,second,third' && !guarded(), 'undo');
+  field('target').value = 'add';
+  field('target').dispatchEvent(new Event('change', { bubbles: true }));
+  await select(transparent);
+  check(new FormData(form).get('target') === 'add' && button('Remove selection'), 'individual addition');
+  button('Remove selection').click();
+  await tick();
   await checkProfile();
 }
 run().catch(error => fetch('/result?status=' + encodeURIComponent(error.message)));
