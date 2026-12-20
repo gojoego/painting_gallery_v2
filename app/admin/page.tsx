@@ -15,7 +15,7 @@ export async function generateMetadata() {
 export default async function Admin({ searchParams }: { searchParams: Promise<{ deleted?: string }> }) {
   const db = await requireArtist();
   const { data, error } = await db.from('paintings')
-    .select('id,title,medium,visibility,availability,price_cents,created_at,photo_path')
+    .select('id,title,medium,visibility,availability,price_cents,created_at,photo_path,featured')
     .order('created_at', { ascending: false }).order('id', { ascending: true });
   if (error) throw new Error('Unable to load paintings. Please try again.');
 
@@ -60,7 +60,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
       </dl>
       <ArtworkView
         create={<form action={createDraft}><Button>＋ Create a painting</Button></form>}
-        items={paintings.map((p: Omit<Artwork, 'title'> & { title: string | null; photo_path: string | null }) => ({
+        items={paintings.map((p: Omit<Artwork, 'title'> & { title: string | null; photo_path: string | null; featured: boolean }) => ({
           id: p.id,
           title: titleOf(p),
           medium: p.medium,
@@ -75,7 +75,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
                   <Image src={`/artwork/${p.id}`} alt="" width={64} height={64} unoptimized />
                 ) : 'No photo'}
               </span>
-              <strong>{titleOf(p)}</strong>
+              <strong>{titleOf(p)}{p.featured && <span className="status ml-2">Featured</span>}</strong>
               <span className="status">{p.visibility}</span>
               <span>{p.availability === 'sold' ? 'Sold' : 'Available'} <span aria-hidden="true">↗</span></span>
             </Link>

@@ -214,6 +214,7 @@ async function persistPainting(
   if (!plan) return 'Invalid photo selection. Check the order and six-photo limit.';
   const { next, removed } = plan;
   const photoPath = next[0] ?? null;
+  if (form.has('featured') && form.get('featured') !== 'on') return 'Invalid featured setting.';
   const { price, ...values } = painting;
 
   if (
@@ -238,6 +239,7 @@ async function persistPainting(
       .update({
         ...values,
         price_cents: price,
+        featured: form.has('featured'),
         photo_path: photoPath,
         secondary_paths: next.slice(1),
         revision: crypto.randomUUID(),

@@ -42,6 +42,7 @@ export function PaintingForm({ painting: p }: { painting: Painting }) {
       onChange={event => {
         const fields = Array.from(event.currentTarget.elements);
         setEdited(fields.some(field => {
+          if (field instanceof HTMLInputElement && field.type === 'checkbox') return field.checked !== field.defaultChecked;
           if (field instanceof HTMLSelectElement) return field.name === 'availability' && field.value !== p.availability;
           if (field instanceof HTMLTextAreaElement) return field.value !== field.defaultValue;
           return field instanceof HTMLInputElement && field.type !== 'file' &&
@@ -82,6 +83,11 @@ export function PaintingForm({ painting: p }: { painting: Painting }) {
                 <option value="sold">Sold</option>
               </select>
             </label>
+            <label>
+              <input type="checkbox" name="featured" defaultChecked={p.featured} className="mr-2 size-4 accent-[#676c46]" />
+              Featured on homepage when published
+            </label>
+            <p className="muted">The first three featured works in gallery order appear on the homepage.</p>
             <p className="muted">Sold paintings remain in the public gallery when published.</p>
           </div>
         </div>
