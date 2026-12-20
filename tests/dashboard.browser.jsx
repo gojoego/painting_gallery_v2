@@ -95,7 +95,11 @@ async function run() {
   window.artist = () => { throw denied; };
   check(await Admin({ searchParams: Promise.resolve({}) }).catch(error => error) === denied, 'artist guard');
   window.artist = () => ({
-    from(table) { check(table === 'paintings', 'collection'); return this; },
+    from(table) {
+      if (table === 'collections') return { select: () => ({ order: () => ({ data: [] }) }) };
+      check(table === 'paintings', 'collection');
+      return this;
+    },
     select() { return this; },
     order(column, options) {
       if (column === 'created_at') {

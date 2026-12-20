@@ -15,10 +15,12 @@ export async function generateMetadata() {
 export default async function Admin({ searchParams }: { searchParams: Promise<{ deleted?: string }> }) {
   const db = await requireArtist();
   const { data, error } = await db.from('paintings')
-    .select('id,title,medium,visibility,availability,price_cents,created_at,photo_path,featured')
+    .select('id,title,medium,visibility,availability,price_cents,created_at,photo_path,featured,collection_id')
     .order('created_at', { ascending: false }).order('id', { ascending: true });
   if (error) throw new Error('Unable to load paintings. Please try again.');
 
+  const collections = await db.from('collections').select('id,name').order('name');
+  if (collections.error) throw new Error('Unable to load collections.');
   const { deleted } = await searchParams;
   const paintings = data ?? [];
   const summary = [
@@ -58,10 +60,15 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
           </div>
         ))}
       </dl>
+      <div className="mb-6 flex flex-wrap gap-6">
+        <Link href="/admin/collections" className="text-link">Manage collections</Link>
+      </div>
       <ArtworkView
+        collections={collections.data ?? []}
         create={<form action={createDraft}><Button>＋ Create a painting</Button></form>}
         items={paintings.map((p: Omit<Artwork, 'title'> & { title: string | null; photo_path: string | null; featured: boolean }) => ({
           id: p.id,
+          collection_id: p.collection_id,
           title: titleOf(p),
           medium: p.medium,
           visibility: p.visibility,

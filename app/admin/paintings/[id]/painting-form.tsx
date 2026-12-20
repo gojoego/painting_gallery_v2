@@ -9,7 +9,10 @@ import { Input } from '@/components/ui/input';
 
 type Result = ActionState & { revision: number; visibility?: string };
 
-export function PaintingForm({ painting: p }: { painting: Painting }) {
+export function PaintingForm({ painting: p, collections = [] }: {
+  painting: Painting;
+  collections?: { id: string; name: string }[];
+}) {
   const [reordered, setReordered] = useState(false);
   const [selected, setSelected] = useState(false);
   const [blocked, setBlocked] = useState(false);
@@ -43,7 +46,10 @@ export function PaintingForm({ painting: p }: { painting: Painting }) {
         const fields = Array.from(event.currentTarget.elements);
         setEdited(fields.some(field => {
           if (field instanceof HTMLInputElement && field.type === 'checkbox') return field.checked !== field.defaultChecked;
-          if (field instanceof HTMLSelectElement) return field.name === 'availability' && field.value !== p.availability;
+          if (field instanceof HTMLSelectElement) {
+            if (field.name === 'collection_id') return field.value !== (p.collection_id ?? '');
+            return field.name === 'availability' && field.value !== p.availability;
+          }
           if (field instanceof HTMLTextAreaElement) return field.value !== field.defaultValue;
           return field instanceof HTMLInputElement && field.type !== 'file' &&
             (field.validity.badInput || field.value !== field.defaultValue);
@@ -76,6 +82,12 @@ export function PaintingForm({ painting: p }: { painting: Painting }) {
             </label>
             <label>Description <span>(optional)</span>
               <textarea name="description" maxLength={5000} rows={5} defaultValue={p.description ?? ''} />
+            </label>
+            <label>Collection or series
+              <select name="collection_id" defaultValue={p.collection_id ?? ''}>
+                <option value="">Unassigned</option>
+                {collections.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
             </label>
             <label>Availability
               <select name="availability" defaultValue={p.availability}>

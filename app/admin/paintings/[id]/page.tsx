@@ -17,6 +17,8 @@ export default async function Edit({ params }: Readonly<{ params: Promise<{ id: 
   if (!z.uuid().safeParse(id).success) notFound();
   const { data, error } = await db.from('paintings').select('*').eq('id', id).single();
   if (error || !data) notFound();
+  const collections = await db.from('collections').select('id,name').order('name');
+  if (collections.error) throw new Error('Unable to load collections.');
   // Only opaque image IDs leave the server.
   const painting = { ...data, photo_path: null, secondary_paths: undefined };
   return (
@@ -25,7 +27,7 @@ export default async function Edit({ params }: Readonly<{ params: Promise<{ id: 
       <Link href="/admin" className="text-link">← Your paintings</Link>
       <p className="eyebrow">PRIVATE STUDIO · {data.visibility}</p>
       <h1>{titleOf(data)}</h1>
-      <PaintingForm painting={painting} />
+      <PaintingForm painting={painting} collections={collections.data ?? []} />
       <DeleteButton id={id} revision={data.revision} title={titleOf(data)} />
     </section>
   );

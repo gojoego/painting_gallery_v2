@@ -214,6 +214,8 @@ async function persistPainting(
   if (!plan) return 'Invalid photo selection. Check the order and six-photo limit.';
   const { next, removed } = plan;
   const photoPath = next[0] ?? null;
+  const collection = form.get('collection_id') || null;
+  if (collection !== null && !z.uuid().safeParse(collection).success) return 'Choose a valid collection.';
   if (form.has('featured') && form.get('featured') !== 'on') return 'Invalid featured setting.';
   const { price, ...values } = painting;
 
@@ -240,6 +242,7 @@ async function persistPainting(
         ...values,
         price_cents: price,
         featured: form.has('featured'),
+        collection_id: collection,
         photo_path: photoPath,
         secondary_paths: next.slice(1),
         revision: crypto.randomUUID(),

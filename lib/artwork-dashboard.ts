@@ -1,12 +1,12 @@
 import type { Painting } from './painting';
 
-export type Artwork = Pick<Painting, 'id' | 'medium' | 'visibility' | 'availability' | 'price_cents'> & {
+export type Artwork = Pick<Painting, 'id' | 'collection_id' | 'medium' | 'visibility' | 'availability' | 'price_cents'> & {
   title: string;
   created_at: string;
 };
 
 export const initialFilters = {
-  search: '', visibility: '', availability: '', sort: 'newest',
+  collection: '', search: '', visibility: '', availability: '', sort: 'newest',
 };
 
 const titles = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
@@ -15,6 +15,7 @@ export function matchingArtworks<T extends Artwork>(items: T[], filters: typeof 
   const query = filters.search.trim().toLowerCase();
   const { visibility, availability, sort } = filters;
   return items.filter(item =>
+    (!filters.collection || filters.collection === (item.collection_id ?? 'none')) &&
     (!visibility || item.visibility === visibility) &&
     (!availability || item.availability === availability) &&
     (!query || item.title.toLowerCase().includes(query) || item.medium?.toLowerCase().includes(query))

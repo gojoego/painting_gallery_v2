@@ -25,8 +25,9 @@ function subscribe(update: () => void) {
   };
 }
 
-export function ArtworkView({ create, items, children }: {
+export function ArtworkView({ create, items, collections, children }: {
   create: ReactNode;
+  collections: { id: string; name: string }[];
   items: (Artwork & { card: ReactNode })[];
   children: ReactNode;
 }) {
@@ -95,6 +96,13 @@ export function ArtworkView({ create, items, children }: {
               <option value="za">Title Z–A</option>
               <option value="low">Price low to high</option>
               <option value="high">Price high to low</option>
+            </select>
+          </label>
+          <label>Collection
+            <select value={filters.collection} onChange={event => setFilters({ ...filters, collection: event.target.value })}>
+              <option value="">All</option>
+              <option value="none">Unassigned</option>
+              {collections.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
           </label>
           <Button type="button" variant="outline" onClick={() => setFilters(initialFilters)}>Reset filters</Button>
