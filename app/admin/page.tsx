@@ -61,6 +61,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
         ))}
       </dl>
       <div className="mb-6 flex flex-wrap gap-6">
+        <Link href="/admin/order" className="text-link">Gallery order</Link>
         <Link href="/admin/collections" className="text-link">Manage collections</Link>
       </div>
       <ArtworkView

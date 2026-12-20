@@ -14,6 +14,7 @@ export async function publishedPaintings(): Promise<Painting[]> {
       'id,title,medium,description,width,height,depth,price_cents,availability,visibility,photo_path,photo_ids,featured,collection_id',
     )
     .eq('visibility', 'published')
+    .order('gallery_rank', { ascending: false })
     .order('created_at', { ascending: false })
     .order('id', { ascending: true });
 
