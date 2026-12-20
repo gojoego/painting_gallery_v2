@@ -4,7 +4,6 @@ import { redirect, unstable_rethrow } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { requireArtist } from '@/lib/db';
-import { pathsOf } from '@/lib/photos';
 import { deletePaintingPhoto } from '@/lib/storage';
 import type { ActionState } from './actions';
 
@@ -15,11 +14,9 @@ export async function deletePainting(id: string, revision: string, _: ActionStat
   }
   const changed = { error: 'This painting changed or was deleted. Reload before trying again.' };
   const unknown = { error: 'Deletion could not be confirmed. Check the dashboard before retrying.' };
-  let paths: string[];
   try {
-    const { data, error } = await db.from('paintings').select('revision,photo_path,secondary_paths,photo_ids').eq('id', id).single();
+    const { data, error } = await db.from('paintings').select('revision').eq('id', id).single();
     if (error || !data || data.revision !== revision) return changed;
-    paths = pathsOf(data);
   } catch (error) {
     unstable_rethrow(error);
     return unknown;
@@ -46,6 +43,32 @@ export async function deletePainting(id: string, revision: string, _: ActionStat
   }
 
   revalidatePath('/', 'layout');
-  const cleanup = await Promise.allSettled(paths.map(path => deletePaintingPhoto(path)));
-  redirect(cleanup.some(result => result.status === 'rejected') ? '/admin?deleted=cleanup' : '/admin?deleted=yes');
+  const complete = await cleanup(db, id, revision);
+  redirect(complete ? '/admin?deleted=yes' : '/admin?deleted=cleanup');
+}
+
+async function cleanup(db: Awaited<ReturnType<typeof requireArtist>>, work: string, version: string) {
+  try {
+    const { data, error } = await db.rpc('pending_cleanup', { work, version });
+    if (error || !Array.isArray(data)) return false;
+    // Storage deletion is idempotent. A lost acknowledgement leaves the key retryable.
+    await Promise.allSettled(data.map(async ({ photo_id, object_key }) => {
+      await deletePaintingPhoto(object_key);
+      await db.rpc('finish_cleanup', { work, version, photo: photo_id });
+    }));
+    const receipt = await db.from('painting_lifecycle').select('pending_photos')
+      .eq('painting_id', work).eq('deleted_revision', version).single();
+    return !receipt.error && receipt.data?.pending_photos?.length === 0;
+  } catch (error) {
+    unstable_rethrow(error);
+    return false;
+  }
+}
+
+export async function retryCleanup(work: string, version: string) {
+  const db = await requireArtist();
+  if (!z.uuid().safeParse(work).success || !z.uuid().safeParse(version).success) return;
+  const complete = await cleanup(db, work, version);
+  revalidatePath('/admin');
+  redirect(complete ? '/admin?cleanup=done' : '/admin?cleanup=pending');
 }

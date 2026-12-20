@@ -347,7 +347,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - Reorder the complete published snapshot through reorder_gallery. Preserve the
   revision check, newest publication first and independent dashboard sorting.
 - Follow README's database-first release and rollback procedure. Apply only
-  approved pending migrations 202612200001 through 202612200005 in order,
+  approved pending migrations 202612200001 through 202612200006 in order,
   refresh the target Data API cache and verify API permissions before release.
   Drain legacy writers and retain schema and media on application rollback.
   Run development RLS, dashboard and painting smoke tests plus the manual

@@ -389,7 +389,13 @@ the current RLS-visible row. Never pass bucket paths as request parameters.
 
 Confirm a revision-matched database deletion or its matching lifecycle
 receipt before removing objects. A cleanup warning means the painting was
-deleted but some private files may remain. After an uncertain write, reconcile
+deleted but some private files may remain. The deletion transaction records
+all attached photo IDs and outstanding IDs on the exact lifecycle receipt.
+After an interruption, open the artist dashboard and retry pending cleanup.
+Each successful private object deletion removes one pending ID. Retries may
+repeat the same storage delete safely. No background service runs. Receipts
+from before migration 006 have no manifest and require manual investigation.
+The cleanup migration must precede the updated dashboard. After an uncertain write, reconcile
 the current attachments. Retain objects when in doubt. Before manual cleanup,
 drain writers and verify that no primary or secondary reference exists and
 no upload is in flight. Never reuse a retired key or painting ID.
@@ -410,11 +416,12 @@ development checks before requesting production approval.
    3. 202612200003_featured_paintings.sql
    4. 202612200004_collections.sql
    5. 202612200005_gallery_order.sql
+   6. 202612200006_deletion_cleanup.sql
 3. Refresh that database's Data API schema cache as described above. On
    development use `neon data-api refresh-schema --branch development --database neondb`.
    Verify actual anonymous published queries including photo_ids, featured,
    collection_id and gallery_rank, collection reads and denial of receipts,
-   key registry and reorder_gallery. With a development artist verify revision
+   key registry, reorder_gallery, pending_cleanup and finish_cleanup. With a development artist verify revision
    reads and a stale reorder returning false. Run neon/tests/rls.sql on
    development only with ON_ERROR_STOP and verify ROLLBACK. Sequence numbers
    can advance during tests without affecting relative order.

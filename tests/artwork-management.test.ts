@@ -50,11 +50,13 @@ test('deletion requires confirmation and a matching revision or receipt before c
   const events: string[] = [];
   let mode = 'denied';
   let current: typeof row | null = row;
+  const pending = new Map<string, string>();
   const db = {
     from(table: string) {
       let deleting = false;
       return {
-        select() { return this; },
+        select(fields: string) { this.fields = fields; return this; },
+        fields: '',
         eq(column: string, value: string) {
           if (column === 'revision') assert.equal(value, revision);
           return this;
@@ -62,6 +64,7 @@ test('deletion requires confirmation and a matching revision or receipt before c
         delete() { deleting = true; return this; },
         single() {
           if (table === 'painting_lifecycle') {
+            if (this.fields === 'pending_photos') return { data: { pending_photos: [...pending.keys()] } };
             events.push('receipt');
             return { data: { deleted_revision: mode === 'lost' ? revision : null } };
           }
@@ -73,7 +76,15 @@ test('deletion requires confirmation and a matching revision or receipt before c
         },
       };
     },
-    rpc() { events.push('order'); return { data: mode === 'ok' }; },
+    rpc(name: string, args: { work: string; version: string; photo: string }) {
+      if (name === 'reorder_gallery') { events.push('order'); return { data: mode === 'ok' }; }
+      assert.equal(args.work, id);
+      assert.equal(args.version, revision);
+      if (name === 'finish_cleanup') return { data: pending.delete(args.photo) };
+      assert.equal(name, 'pending_cleanup');
+      if (mode === 'interrupt') throw new Error('offline');
+      return { data: [...pending].map(([photo_id, object_key]) => ({ photo_id, object_key })) };
+    },
   };
   stub('server-only', {});
   stub('next/cache', { revalidatePath() { events.push('refresh'); } });
@@ -84,20 +95,20 @@ test('deletion requires confirmation and a matching revision or receipt before c
   stub('../lib/storage', {
     deletePaintingPhoto: async (key: string) => {
       events.push(key);
-      if (mode === 'orphan') throw new Error('storage unavailable');
+      if (mode === 'orphan' && key === secondary) throw new Error('storage unavailable');
     },
     getPaintingPhoto: async (key: string) => {
       events.push(key);
       return { Body: { transformToByteArray: async () => new Uint8Array([1]) } };
     },
   });
-  const { deletePainting } = load('../app/admin/delete-painting') as typeof import('../app/admin/delete-painting');
+  const { deletePainting, retryCleanup } = load('../app/admin/delete-painting') as typeof import('../app/admin/delete-painting');
   const { saveOrder } = load('../app/admin/order/actions') as typeof import('../app/admin/order/actions');
   const { manageCollection } = load('../app/admin/collections/actions') as typeof import('../app/admin/collections/actions');
   const { GET } = load('../app/artwork/[id]/route') as typeof import('../app/artwork/[id]/route');
   const form = new FormData();
   const remove = () => deletePainting(id, revision, {}, form);
-  for (const action of [remove, () => saveOrder({}, form), () => manageCollection({}, form)]) {
+  for (const action of [remove, () => retryCleanup(id, revision), () => saveOrder({}, form), () => manageCollection({}, form)]) {
     await assert.rejects(action, { digest: 'NEXT_REDIRECT;replace;/admin/login;307;' });
   }
   mode = 'ok';
@@ -111,10 +122,29 @@ test('deletion requires confirmation and a matching revision or receipt before c
     assert.deepEqual(events.splice(0), ['delete', 'receipt']);
   }
   for (mode of ['ok', 'lost', 'orphan']) {
+    pending.set(first, primary).set(second, secondary);
     const notice = mode === 'orphan' ? 'cleanup' : 'yes';
     await assert.rejects(remove, { digest: `NEXT_REDIRECT;replace;/admin?deleted=${notice};307;` });
     assert.deepEqual(events.splice(0), ['delete', ...(mode === 'lost' ? ['receipt'] : []), 'refresh', primary, secondary]);
   }
+  assert.deepEqual([...pending.keys()], [second]);
+  current = null;
+  mode = 'ok';
+  const retry = () => assert.rejects(retryCleanup(id, revision), { digest: 'NEXT_REDIRECT;replace;/admin?cleanup=done;307;' });
+  await Promise.all([retry(), retry()]);
+  assert.equal(pending.size, 0);
+  assert.deepEqual(events.splice(0), [secondary, secondary, 'refresh', 'refresh']);
+  current = row;
+  mode = 'interrupt';
+  pending.set(first, primary);
+  await assert.rejects(remove, { digest: 'NEXT_REDIRECT;replace;/admin?deleted=cleanup;307;' });
+  assert.deepEqual(events.splice(0), ['delete', 'refresh']);
+  current = null;
+  mode = 'ok';
+  await retry();
+  await retry();
+  assert.deepEqual(events.splice(0), [primary, 'refresh', 'refresh']);
+  current = row;
   const get = (photo = '') => GET(new Request('https://example.invalid/artwork/' + id + photo), { params: Promise.resolve({ id }) });
   assert.equal((await get()).status, 200);
   assert.equal((await get('?photo=' + second)).status, 200);
@@ -123,6 +153,7 @@ test('deletion requires confirmation and a matching revision or receipt before c
   current = null;
   assert.equal((await get('?photo=' + second)).status, 404);
   assert.deepEqual(events.splice(0), [primary, secondary]);
+  mode = 'stale';
   form.set('revision', revision);
   for (const value of ['bad', id]) {
     form.set('painting', value);

@@ -6,13 +6,14 @@ import { requireArtist } from '@/lib/db';
 import { titleOf } from '@/lib/painting';
 import type { Artwork } from '@/lib/artwork-dashboard';
 import { Inactivity } from './inactivity';
+import { retryCleanup } from './delete-painting';
 import { createDraft } from './actions';
 import { Button } from '@/components/ui/button';
 export const dynamic = 'force-dynamic';
 export async function generateMetadata() {
   return adminMetadata('Artist studio');
 }
-export default async function Admin({ searchParams }: { searchParams: Promise<{ deleted?: string }> }) {
+export default async function Admin({ searchParams }: { searchParams: Promise<{ deleted?: string; cleanup?: string }> }) {
   const db = await requireArtist();
   const { data, error } = await db.from('paintings')
     .select('id,title,medium,visibility,availability,price_cents,created_at,photo_path,featured,collection_id')
@@ -21,7 +22,9 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
 
   const collections = await db.from('collections').select('id,name').order('name');
   if (collections.error) throw new Error('Unable to load collections.');
-  const { deleted } = await searchParams;
+  const receipts = await db.from('painting_lifecycle').select('painting_id,deleted_revision,pending_photos')
+    .neq('pending_photos', '{}').order('painting_id');
+  const { deleted, cleanup } = await searchParams;
   const paintings = data ?? [];
   const summary = [
     ['Total paintings', paintings.length],
@@ -51,7 +54,17 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
         <Inactivity dashboard />
       </div>
       {deleted === 'yes' && <p role="status" className="success-message">Painting deleted.</p>}
-      {deleted === 'cleanup' && <p role="alert" className="notice">Painting deleted. Some private photos still need storage cleanup.</p>}
+      {deleted === 'cleanup' && <p role="alert" className="notice">Painting deleted. Photo cleanup could not be confirmed.</p>}
+      {cleanup === 'done' && <p role="status">Photo cleanup completed for this painting.</p>}
+      {cleanup === 'pending' && <p role="alert">Cleanup could not be confirmed. Check pending photos and retry.</p>}
+      {receipts.error && <p role="alert">Unable to check pending photo cleanup. Reload to try again.</p>}
+      {receipts.data?.map((receipt, index) => (
+        <form key={receipt.painting_id} className="notice"
+          action={retryCleanup.bind(null, receipt.painting_id, receipt.deleted_revision)}>
+          <p>Deleted painting {index + 1} · Photos pending cleanup: {receipt.pending_photos.length}</p>
+          <Button variant="outline">Retry photo cleanup for painting {index + 1}</Button>
+        </form>
+      ))}
       <dl aria-label="Collection summary" className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {summary.map(([label, count]) => (
           <div key={label} className="rounded-md border border-[#deded5] bg-[#f0efe9] px-4 py-3">

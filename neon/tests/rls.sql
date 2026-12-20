@@ -401,6 +401,8 @@ BEGIN
         AND featured AND availability='sold' AND cardinality(photo_ids)=2)
      OR has_table_privilege(current_user,'public.painting_lifecycle','SELECT')
      OR has_function_privilege(current_user,'public.reorder_gallery(uuid[],uuid[])','EXECUTE')
+     OR has_function_privilege(current_user,'public.pending_cleanup(uuid,uuid)','EXECUTE')
+     OR has_function_privilege(current_user,'public.finish_cleanup(uuid,uuid,uuid)','EXECUTE')
   THEN RAISE EXCEPTION 'Anonymous artwork boundary'; END IF;
 END $$;
 RESET ROLE;
@@ -414,6 +416,14 @@ BEGIN
   THEN RAISE EXCEPTION 'Private data leaked'; END IF;
   DELETE FROM public.collections WHERE name='Fixture visible series';
   IF FOUND THEN RAISE EXCEPTION 'Non-artist collection delete'; END IF;
+  BEGIN
+    PERFORM public.pending_cleanup(NULL,NULL);
+    RAISE EXCEPTION 'Non-artist cleanup read';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM public.finish_cleanup(NULL,NULL,NULL);
+    RAISE EXCEPTION 'Non-artist cleanup write';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   BEGIN
     PERFORM public.reorder_gallery('{}','{}');
     RAISE EXCEPTION 'Non-artist reorder';
@@ -503,6 +513,16 @@ BEGIN
     DELETE FROM public.paintings WHERE id=item.id AND revision=item.revision;
     IF NOT EXISTS (SELECT FROM public.painting_lifecycle WHERE painting_id=item.id AND deleted_revision=item.revision)
     THEN RAISE EXCEPTION 'Missing receipt'; END IF;
+    IF (SELECT count(*) FROM public.pending_cleanup(item.id,item.revision)) <> cardinality(item.photo_ids)
+       OR EXISTS (SELECT FROM public.pending_cleanup(item.id,gen_random_uuid()))
+       OR public.finish_cleanup(item.id,gen_random_uuid(),item.photo_ids[1])
+       OR public.finish_cleanup(item.id,item.revision,gen_random_uuid())
+    THEN RAISE EXCEPTION 'Wrong cleanup manifest'; END IF;
+    IF NOT public.finish_cleanup(item.id,item.revision,item.photo_ids[1]) THEN RAISE EXCEPTION 'Cleanup failed'; END IF;
+    IF NOT public.finish_cleanup(item.id,item.revision,item.photo_ids[1]) THEN RAISE EXCEPTION 'Repeated cleanup failed'; END IF;
+    IF NOT EXISTS (SELECT FROM public.painting_lifecycle WHERE painting_id=item.id
+      AND deleted_photos=item.photo_ids AND pending_photos=item.photo_ids[2:])
+    THEN RAISE EXCEPTION 'Incorrect remaining photos'; END IF;
     BEGIN
       INSERT INTO public.paintings(id) VALUES (item.id);
       RAISE EXCEPTION 'Reclaimed painting identity';

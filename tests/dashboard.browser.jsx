@@ -106,6 +106,7 @@ async function run() {
   check(await Admin({ searchParams: Promise.resolve({}) }).catch(error => error) === denied, 'artist guard');
   window.artist = () => ({
     from(table) {
+      if (table === 'painting_lifecycle') return { select() { return this; }, neq() { return this; }, order: () => ({ data: [] }) };
       if (table === 'collections') return { select: () => ({ order: () => ({ data: [{ id: 'series', name: 'Oils' }] }) }) };
       check(table === 'paintings', 'collection');
       return this;
