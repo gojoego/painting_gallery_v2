@@ -1,3 +1,4 @@
+import { CollectionForm } from '../app/admin/collections/collection-form';
 import { DeleteButton } from '../app/admin/paintings/[id]/delete-button';
 import { OrderForm } from '../app/admin/order/order-form';
 import { Photos } from '../app/gallery/[id]/photos';
@@ -194,6 +195,43 @@ async function run() {
   return 'PASS';
 }
 async function artworkControls() {
+  let saved = { id: 'series', revision: 'one', name: 'Dawn', description: 'Morning' };
+  let submitted;
+  window.collection = form => {
+    submitted = Object.fromEntries(form);
+    if (submitted.intent === 'reload') return { saved, success: 'Reloaded' };
+    if (submitted.revision !== saved.revision) return { error: 'Conflict' };
+    if (!submitted.name.trim()) return { error: 'Invalid' };
+    saved = { ...saved, name: submitted.name, revision: 'three' };
+    return { saved, success: 'Saved' };
+  };
+  const renderCollection = () => root.render(<CollectionForm key={saved.id} item={saved} />);
+  renderCollection();
+  await tick();
+  const fields = () => document.querySelector('form').elements;
+  const submit = async intent => {
+    document.querySelector('button[value=' + intent + ']').click();
+    await tick();
+  };
+  fields().namedItem('name').value = '   ';
+  await submit('update');
+  check(fields().namedItem('name').value === '   ', 'retain invalid input');
+  fields().namedItem('name').value = 'Local edit';
+  // Second editor saves, then an unrelated collection action revalidates the page.
+  saved = { ...saved, revision: 'two', name: 'Other edit', description: 'Evening' };
+  renderCollection();
+  await tick();
+  await submit('update');
+  check(submitted.revision === 'one' && submitted.description === 'Morning' &&
+    submitted.name === 'Local edit' && document.querySelector('[role=alert]'), 'stale edit');
+  fields().namedItem('confirm').checked = true;
+  await submit('delete');
+  check(submitted.revision === 'one' && saved.name === 'Other edit', 'stale delete');
+  await submit('reload');
+  check(fields().namedItem('name').value === 'Other edit' && fields().description.value === 'Evening', 'reload');
+  fields().namedItem('name').value = 'New edit';
+  await submit('update');
+  check(fields().revision.value === 'three' && fields().namedItem('name').value === 'New edit', 'advance saved baseline');
   let attempts = 0;
   window.removePainting = async () => { attempts++; await tick(); return { error: 'Stale revision' }; };
   root.render(<DeleteButton id="tall" revision="test" title="Sunset" />);
