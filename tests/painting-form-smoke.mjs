@@ -17,7 +17,7 @@ const bundle = await build({
   plugins: [{
     name: 'simulate-save',
     setup(builder) {
-      builder.onResolve({ filter: /^\.\.\/\.\.\/actions$/ }, () => ({
+      builder.onResolve({ filter: /^\.\.\/\.\.\/(actions|delete-painting)$/ }, () => ({
         path: 'actions', namespace: 'mock',
       }));
       builder.onResolve({ filter: /^\.\/(actions|change-password)$/ }, ({ path }) => ({
@@ -25,6 +25,7 @@ const bundle = await build({
       }));
       builder.onLoad({ filter: /.*/, namespace: 'mock' }, () => ({
         contents: `
+          export const deletePainting = (...args) => window.confirmDeletion(...args);
           export const savePainting = (...args) => window.save(...args);
           export const saveProfile = (...args) => window.profile(...args);
           export const changePassword = async () => ({ success: 'Password changed' });

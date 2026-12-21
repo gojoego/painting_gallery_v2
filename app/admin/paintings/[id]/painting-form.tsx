@@ -3,7 +3,8 @@ import { UnsavedChanges } from '../../unsaved-changes';
 import { PaintingImage, photoError, type PhotoSelection } from './painting-image';
 import { useActionState, useState } from 'react';
 import { savePainting, type ActionState } from '../../actions';
-import { type EditablePainting } from '@/lib/painting';
+import { DeleteButton } from './delete-button';
+import { titleOf, type EditablePainting } from '@/lib/painting';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
@@ -43,8 +44,11 @@ export function PaintingForm({ painting, collections = [] }: {
   );
 
   return (
-    // React resets uncontrolled fields even when an action returns an error.
-    // Keep the original DOM (including FileList) until a confirmed save.
+    <>
+    <p className="eyebrow">PRIVATE STUDIO · {p.visibility}</p>
+    <h1>{titleOf(p)}</h1>
+    {/* React resets uncontrolled fields even when an action returns an error.
+        Keep the original DOM (including FileList) until a confirmed save. */}
     <form action={action} className="admin-form" onReset={event => event.preventDefault()}
       onSubmit={event => { if (blocked) event.preventDefault(); }}
       onChange={event => {
@@ -122,5 +126,7 @@ export function PaintingForm({ painting, collections = [] }: {
         {!pending && !edited && !selected && !reordered && state.success && <p role="status" className="success-message">{state.success}</p>}
       </div>
     </form>
+    <DeleteButton key={p.revision} id={p.id} revision={p.revision} title={titleOf(p)} />
+    </>
   );
 }

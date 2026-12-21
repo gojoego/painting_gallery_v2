@@ -322,6 +322,19 @@ async function run() {
   await tick();
   check(field('title').value === input.title && field('revision').value === 'original' &&
     saved().src.endsWith('?photo=old') && preview().src === url, 'revalidation mixed the editing baseline');
+  let deleteRevision;
+  window.confirmDeletion = async (_, revision) => {
+    deleteRevision = revision;
+    return { error: 'Stale deletion' };
+  };
+  const openDeletion = [...document.querySelectorAll('button')].find(b => b.textContent === 'Delete painting');
+  openDeletion.click();
+  const deletion = document.querySelector('dialog[open]');
+  check(!deletion.textContent.includes('Other edit'), 'delete confirmation switched snapshots');
+  deletion.querySelector('[name=confirm]').click();
+  await waitFor(() => deletion.querySelector('[role=alert]'), 'stale deletion feedback');
+  check(deleteRevision === 'original', 'delete used a concurrent revision');
+  deletion.querySelector('button').click();
   painting = baseline;
   accessUnavailable = true;
   await failure('hidden', 'Could not confirm the save');

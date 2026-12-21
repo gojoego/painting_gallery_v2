@@ -1,12 +1,10 @@
 import { editorFields, editorPainting } from '../../editor-painting';
-import { DeleteButton } from './delete-button';
 import { Inactivity } from '../../inactivity';
 import { adminMetadata } from '@/lib/page-metadata';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
 import { requireArtist } from '@/lib/db';
-import { titleOf } from '@/lib/painting';
 import { PaintingForm } from './painting-form';
 export const dynamic = 'force-dynamic';
 export async function generateMetadata() {
@@ -28,10 +26,7 @@ export default async function Edit({ params }: Readonly<{ params: Promise<{ id: 
     <section className="page-section editor">
       <Inactivity />
       <Link href="/admin" className="text-link">← Your paintings</Link>
-      <p className="eyebrow">PRIVATE STUDIO · {data.visibility}</p>
-      <h1>{titleOf(data)}</h1>
       <PaintingForm key={id} painting={painting} collections={collections.data ?? []} />
-      <DeleteButton id={id} revision={data.revision} title={titleOf(data)} />
     </section>
   );
 }
