@@ -17,7 +17,7 @@ concurrency:
 jobs:
   quality:
     name: Quality Checks
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
 
     steps:
@@ -41,5 +41,21 @@ jobs:
 
       - name: Run tests
         run: npm test
+
+      - name: Browser regressions
+        env:
+          CHROME: google-chrome
+        run: |
+          google-chrome --version
+          node tests/dashboard-smoke.mjs
+          node tests/painting-form-smoke.mjs
+
       - name: Build application
         run: npm run build
+
+      - name: Verify standalone production build
+        env:
+          BUILD_STANDALONE: '1'
+        run: |
+          npm run build
+          test -s .next/standalone/server.js
