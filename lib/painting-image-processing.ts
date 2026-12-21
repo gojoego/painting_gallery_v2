@@ -1,7 +1,7 @@
 import 'server-only';
 import sharp from 'sharp';
 import { unstable_rethrow } from 'next/navigation';
-import { maxPhotoBytes, photoSizeError } from '@/lib/painting-upload';
+import { formats, maxPhotoEdge, pixelLimit, maxPhotoBytes, photoSizeError } from '@/lib/painting-upload';
 
 type ProcessedPhoto =
   | { ok: true; bytes: Buffer | null }
@@ -18,14 +18,14 @@ async function encodePhoto(
     return { ok: false, error: photoSizeError };
   }
 
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+  if (!formats.has(file.type)) {
     return { ok: false, error: 'Use a JPEG, PNG, or WebP photo.' };
   }
 
   const input = Buffer.from(await file.arrayBuffer());
 
   const image = sharp(input, {
-    limitInputPixels: 40000000,
+    limitInputPixels: pixelLimit,
     animated: false,
   });
 
@@ -44,8 +44,8 @@ async function encodePhoto(
   const bytes = await image
     .rotate()
     .resize({
-      width: 2400,
-      height: 2400,
+      width: maxPhotoEdge,
+      height: maxPhotoEdge,
       fit: 'inside',
       withoutEnlargement: true,
     })

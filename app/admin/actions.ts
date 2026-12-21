@@ -11,15 +11,15 @@ import {
   uploadPaintingPhoto,
   deletePaintingPhoto,
 } from '@/lib/storage';
-import { pathsOf, planPhotos, type PhotoRow } from '@/lib/photos';
-import { paintingSchema, canPublish, type Painting } from '@/lib/painting';
+import { maxPhotos, pathsOf, planPhotos, type PhotoRow } from '@/lib/photos';
+import { paintingSchema, canPublish, type EditablePainting } from '@/lib/painting';
 
 export type ActionState = {
   error?: string;
   success?: string;
 };
 
-type PaintingResult = ActionState & { saved?: Painting };
+type PaintingResult = ActionState & { saved?: EditablePainting };
 
 type Database = Awaited<ReturnType<typeof requireArtist>>;
 
@@ -127,7 +127,7 @@ function submittedPhotos(snapshot: PhotoRow, form: FormData, uploaded: string | 
       snapshot.photo_ids.some(id => !retained.includes(id) && !discarded.includes(id))) {
     return 'Photo list changed. Reload before saving.';
   }
-  const order = z.array(z.uuid()).max(6).safeParse(retained);
+  const order = z.array(z.uuid()).max(maxPhotos).safeParse(retained);
   const target = form.get('target') ?? 'add';
   const plan = order.success && typeof target === 'string'
     ? planPhotos(snapshot, order.data, target, uploaded) : null;
@@ -141,7 +141,7 @@ async function persistPainting(
   painting: PaintingValues,
   snapshot: PhotoRow & { revision: string },
   form: FormData,
-): Promise<string | Painting> {
+): Promise<string | EditablePainting> {
   const photo = await processPhoto(form);
   if (!photo.ok) return photo.error;
 
@@ -174,7 +174,7 @@ async function persistPainting(
     }
   }
 
-  let saved: Painting;
+  let saved: EditablePainting;
   try {
     const { data, error } = await db
       .from('paintings')
@@ -203,7 +203,7 @@ async function persistPainting(
 
       return 'Unable to save the painting. Please try again.';
     }
-    saved = { ...data, photo_path: null };
+    saved = data;
   } catch (error) {
     unstable_rethrow(error);
     await reconcilePhoto(db, id, uploaded, removed);

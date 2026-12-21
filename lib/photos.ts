@@ -1,3 +1,5 @@
+export const maxPhotos = 6;
+
 export type PhotoRow = {
   photo_path: string | null;
   secondary_paths: string[];
@@ -19,6 +21,6 @@ export function planPhotos(row: PhotoRow, order: string[], target: string, uploa
     else if (order.includes(target)) next[order.indexOf(target)] = uploaded;
     else return null;
   }
-  if (next.length > 6) return null;
+  if (next.length > maxPhotos) return null;
   return { next, removed: paths.filter(path => !next.includes(path)) };
 }

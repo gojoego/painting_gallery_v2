@@ -3,14 +3,14 @@ import { UnsavedChanges } from '../../unsaved-changes';
 import { PaintingImage, photoError } from './painting-image';
 import { useActionState, useState } from 'react';
 import { savePainting, type ActionState } from '../../actions';
-import { type Painting } from '@/lib/painting';
+import { type EditablePainting } from '@/lib/painting';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
 type Result = ActionState & { revision: number; visibility?: string };
 
 export function PaintingForm({ painting, collections = [] }: {
-  painting: Painting;
+  painting: EditablePainting;
   collections?: { id: string; name: string }[];
 }) {
   // Uncontrolled inputs and attachment IDs must keep the revision they were opened with.
@@ -24,7 +24,8 @@ export function PaintingForm({ painting, collections = [] }: {
       // Reject oversized files before Next's request limit can abort the action.
       const photo = form.get('photo');
       const error = photo instanceof File && (photo.name || photo.size) ? photoError(photo) : undefined;
-      const result = error ? { error, saved: undefined, success: undefined } : await savePainting(p.id, {}, form);
+      const result: Awaited<ReturnType<typeof savePainting>> = error
+        ? { error } : await savePainting(p.id, {}, form);
       if (result.saved) {
         setBaseline(result.saved);
         setEdited(false);

@@ -19,6 +19,9 @@ export type Painting = {
   visibility: 'draft' | 'published' | 'hidden';
   photo_path: string | null;
 };
+export type EditablePainting = Omit<Painting, 'photo_path' | 'collection'> &
+  Required<Pick<Painting, 'revision' | 'photo_ids' | 'featured' | 'collection_id'>>;
+
 export const titleOf = (p: Pick<Painting, 'title'>) => p.title?.trim() || 'Untitled';
 export const dimensions = (p: Painting) =>
   p.width && p.height ? `${p.width} × ${p.height}${p.depth ? ` × ${p.depth}` : ''} in` : null;
@@ -28,6 +31,12 @@ export const priceOf = (p: Painting) =>
     : new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(
         p.price_cents / 100,
       );
+function parsePrice(value: string) {
+  if (!value) return null;
+  const [dollars, cents = ''] = value.split('.');
+  return Number(dollars) * 100 + Number(cents.padEnd(2, '0'));
+}
+
 const optionalText = (max: number) =>
   z
     .string()
@@ -50,11 +59,7 @@ export const paintingSchema = z.object({
     .string()
     .trim()
     .regex(/^(?:\d{1,7}(?:\.\d{1,2})?)?$/, 'Use a USD amount with at most two decimal places.')
-    .transform((v) =>
-      v === ''
-        ? null
-        : Number(v.split('.')[0]) * 100 + Number((v.split('.')[1] || '').padEnd(2, '0')),
-    ),
+    .transform(parsePrice),
   availability: z.enum(['available', 'sold']),
   visibility: z.enum(['draft', 'published', 'hidden']),
 });
