@@ -77,7 +77,25 @@ npm run dev
 Run `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`
 before release. For SQL regression tests, run `neon psql development`,
 then `\set ON_ERROR_STOP on` and `\i neon/tests/rls.sql` in psql.
-The suite rolls back its fixtures. Hosting changes require no migrations.
+Run this suite only after the [full schema sequence](#database-first-release-and-rollback).
+It rolls back fixtures. Hosting changes alone require no migrations.
+
+CI uses Node 22 and the Chrome installation on Ubuntu 24.04. To repeat the
+credential-free browser checks locally, set CHROME to the browser executable
+and run both scripts before verifying the two build modes.
+
+```sh
+node tests/dashboard-smoke.mjs
+node tests/painting-form-smoke.mjs
+npm run build
+BUILD_STANDALONE=1 npm run build
+test -s .next/standalone/server.js
+```
+
+Use a clean checkout without environment files for credential-free builds.
+The browser harnesses simulate service calls. They exercise rendering,
+selection, image preparation and recovery but cannot confirm live Auth,
+Data API or storage behavior. Use the development checks below as well.
 
 ### Painting photos
 
@@ -130,7 +148,7 @@ disabled and keep the application auth handler GET-only.
 
 ### Session limits
 
-The authorized dashboard, painting editor and artist profile start a
+The authorized dashboard, painting editor, collections, ordering and profile pages start a
 30-minute browser inactivity clock on entry. Typing, pointer presses,
 touch, input and wheel events reset it. At 28 minutes a modal shows a
 two-minute countdown. Choose **Stay signed in** to restart the local
@@ -294,20 +312,9 @@ The public About page displays the biography as plain text up to 5,000
 characters. Paragraph breaks are preserved. Clear the field and save to
 omit the biography. Both fields share a single version and save together.
 
-After migrations 001 and 002, open `neon psql development` from the project
-root. For a database that has not yet received the profile migration, run
-the following once in psql.
-
-```sql
-\set ON_ERROR_STOP on
-\i neon/migrations/202612170001_artist_profile.sql
-\i neon/migrations/202612170002_profile_version.sql
-\i neon/migrations/202612170003_artist_biography.sql
-\i neon/migrations/202612180001_versioned_profile_update.sql
-\i neon/tests/rls.sql
-```
-
-The migration seeds Jane Doe. Anonymous and authenticated users can read
+For both new and partially initialized databases, follow the
+[database-first sequence](#database-first-release-and-rollback).
+The first profile migration seeds the shared row. Anonymous and authenticated users can read
 the single public row. Only authenticated users passing `public.is_artist()`
 can update its display name and biography. The version trigger advances updated_at on each write. Application
 roles cannot insert or delete rows. No account grants change.
@@ -332,19 +339,12 @@ repeat the public checks. Run the painting workflow above as well.
 
 ### Production prerequisite
 
-Before deploying this version, verify the production project, branch and
-database in Neon. Check that migrations 001 and 002 are already present
-and check which profile migrations have run. In the production SQL editor,
-apply each pending profile migration once in the order above, including
-`202612170002_profile_version.sql` and `202612170003_artist_biography.sql`.
-Apply `202612180001_versioned_profile_update.sql` last as the table owner.
-It removes direct updates and requires `public.update_artist_profile` for saves.
-The currently deployed editor writes directly and cannot save after this step.
-The new editor cannot save before the function exists. Pause editing, apply
-the migration, refresh the schema cache and verify the function via the Data API, then release the
-new editor and reopen the form before saving. Public reads remain available.
-Rolling back to the old editor leaves saves disabled. Keep editing paused
-until a function-compatible release is restored.
+Follow the [database-first sequence](#database-first-release-and-rollback).
+Apply the versioned profile update as the table owner. It removes direct
+updates and requires the version-checked function for saves. Pause legacy
+writers before this step. Verify the function through the target Data API
+before enabling a compatible editor. Keep editing paused on rollback if the
+fallback cannot call that function.
 
 The biography migration initializes the existing row with the prior generic
 About text. Never reapply it. Confirm one row with
@@ -378,6 +378,22 @@ Deleting a collection unassigns its paintings and keeps their photos.
 If a save, delete or reorder reports a conflict, inspect the current version
 in another tab before reloading. A reload discards unsaved changes.
 
+### Application boundaries
+
+- `lib/gallery.ts` filters for published works and requests public collection
+  fields through the foreign key. The homepage ranks featured paintings first
+  and retrieves three candidates. Detail and metadata reuse a single request-
+  scoped lookup. The image route independently checks the current attachment.
+- `app/admin/editor-painting.ts` defines the fields sent to the client on load
+  and after a save. This projection minimizes data transfer. Artist checks and
+  database policies still enforce access. The editing revision, saved values,
+  photo IDs and deletion confirmation advance together on a confirmed save
+  or a fresh editor load. An unrelated refresh must not replace this snapshot.
+- `lib/painting-upload.ts` defines shared image limits. Browser preparation
+  provides early feedback. The server independently validates and encodes in
+  `lib/painting-image-processing.ts`. The painting action coordinates storage,
+  revision-checked writes and reconciliation. Keep these operations ordered.
+
 ### Storage and concurrent edits
 
 The sole primary reference is paintings.photo_path. Ordered secondary_paths
@@ -406,17 +422,27 @@ Repeat these steps separately for each approved environment. Complete
 development checks before requesting production approval.
 
 1. Confirm the target branch and database, a recoverable backup of database
-   and media, and migrations through 202612180001. Pause artist writes and
+   and media, and which migrations have been applied. Pause artist writes and
    drain old requests. Check existing keys match their painting ID and are
    unique. Inspect the schema before resuming a partial rollout.
 2. Apply only pending files in neon/migrations in this order, stopping on
    any error. Each file commits separately.
-   1. 202612200001_painting_lifecycle.sql
-   2. 202612200002_painting_photos.sql
-   3. 202612200003_featured_paintings.sql
-   4. 202612200004_collections.sql
-   5. 202612200005_gallery_order.sql
-   6. 202612200006_deletion_cleanup.sql
+   On a fresh database configure Neon Auth and the Data API roles first.
+   On an existing database skip every applied file. Never replay seed data.
+
+   1. `001_gallery.sql`
+   2. `002_multiple_artist_accounts.sql`
+   3. `202612170001_artist_profile.sql`
+   4. `202612170002_profile_version.sql`
+   5. `202612170003_artist_biography.sql`
+   6. `202612180001_versioned_profile_update.sql`
+   7. `202612200001_painting_lifecycle.sql`
+   8. `202612200002_painting_photos.sql`
+   9. `202612200003_featured_paintings.sql`
+   10. `202612200004_collections.sql`
+   11. `202612200005_gallery_order.sql`
+   12. `202612200006_deletion_cleanup.sql`
+
 3. Refresh that database's Data API schema cache as described above. On
    development use `neon data-api refresh-schema --branch development --database neondb`.
    Verify actual anonymous published queries including photo_ids, featured,
