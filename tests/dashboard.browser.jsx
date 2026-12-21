@@ -1,3 +1,4 @@
+import { waitFor } from './browser-wait.mjs';
 import { CollectionForm } from '../app/admin/collections/collection-form';
 import { DeleteButton } from '../app/admin/paintings/[id]/delete-button';
 import { OrderForm } from '../app/admin/order/order-form';
@@ -234,7 +235,8 @@ async function artworkControls() {
   await submit('update');
   check(fields().revision.value === 'three' && fields().namedItem('name').value === 'New edit', 'advance saved baseline');
   let attempts = 0;
-  window.removePainting = async () => { attempts++; await tick(); return { error: 'Stale revision' }; };
+  const deletion = Promise.withResolvers();
+  window.removePainting = async () => { attempts++; await deletion.promise; return { error: 'Stale revision' }; };
   root.render(<DeleteButton id="tall" revision="test" title="Sunset" />);
   await tick();
   const remove = document.querySelector('button');
@@ -246,11 +248,10 @@ async function artworkControls() {
   remove.click();
   const confirm = dialog.querySelector('[name=confirm]');
   confirm.click();
-  await new Promise(resolve => setTimeout(resolve, 10));
-  check(confirm.disabled, 'deletion pending');
+  await waitFor(() => confirm.disabled, 'deletion pending');
   confirm.click();
-  await tick();
-  await tick();
+  deletion.resolve();
+  await waitFor(() => dialog.querySelector('[role=alert]'), 'deletion result');
   check(attempts === 1 && dialog.querySelector('[role=alert]'), 'duplicate deletion');
 
   let order;

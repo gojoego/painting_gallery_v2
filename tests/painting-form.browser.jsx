@@ -1,3 +1,4 @@
+import { waitFor } from './browser-wait.mjs';
 import { createRoot } from 'react-dom/client';
 import { ProfileForm } from '../app/admin/profile/profile-form';
 import { PasswordForm } from '../app/admin/profile/password-form';
@@ -16,10 +17,11 @@ let accessUnavailable = false;
 let writes = 0;
 let submissions = 0;
 const uploads = [];
+let pendingSave;
 window.save = async (_, previous, form) => {
   submissions++;
   if (form.get('photo')?.size) uploads.push(form.get('photo'));
-  await tick();
+  await pendingSave?.promise;
   if (accessUnavailable) {
     return { error: 'Could not confirm the save. Check the painting before trying again.' };
   }
@@ -117,12 +119,12 @@ async function run() {
   for (const [name, value] of Object.entries(input)) field(name).value = value;
   const submit = visibility => form.querySelector('button[value="' + visibility + '"]').click();
   async function failure(visibility, message) {
+    pendingSave = Promise.withResolvers();
     submit(visibility);
-    await new Promise(resolve => setTimeout(resolve, 10));
-    check(form.querySelector('fieldset').disabled, 'pending');
+    await waitFor(() => form.querySelector('fieldset').disabled, 'pending');
     submit(visibility);
-    await tick();
-    await tick();
+    pendingSave.resolve();
+    await waitFor(() => !form.querySelector('fieldset').disabled && form.querySelector('[role=alert]'), 'failure feedback');
     const alert = form.querySelector('[role=alert]').textContent;
     check(alert.includes(message) && alert.includes(visibility), 'feedback');
     for (const [name, value] of Object.entries(input)) check(field(name).value === value, name);
@@ -328,8 +330,7 @@ async function run() {
   await failure('hidden', 'Database failure');
   check(preview().src === url && field('photo').files[0] === file, 'lost selected file');
   submit('hidden');
-  await tick();
-  await tick();
+  await waitFor(() => field('revision').value === 'saved', 'successful save');
   check(!preview() && revoked.has(url) && button('Choose image'), 'clear preview');
   check(field('revision').value === 'saved', 'confirmed revision');
   check(saved().src.endsWith('?photo=new'), 'refreshed saved image');
