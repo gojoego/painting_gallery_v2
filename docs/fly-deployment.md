@@ -100,6 +100,12 @@ curl -fsS https://painting-gallery-v2.fly.dev/api/health
 
 ## Rollback
 
+After multi-photo pages have been served, only use a release with the
+selector-aware artwork route on **every** traffic target. Prepare and verify
+the [compatible fallback](../README.md#prepare-the-rollback-build-before-release)
+before rollout. Pause artist writes. A previously healthy legacy image or
+DNS target that ignores photo selectors is ineligible for rollback.
+
 Before DNS cutover keep users on Vercel. For a bad Fly release, use
 `fly releases --image` to find the last healthy image. From the matching
 reviewed configuration, with approval, run

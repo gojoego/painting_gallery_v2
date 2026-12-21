@@ -432,9 +432,30 @@ development checks before requesting production approval.
    had secondary photos. Old clients lack revision checks and ignore new
    presentation settings. Avoid mixed editor versions.
 5. For rollback pause writes, retain the additive schema and media, and use
-   the previous app for reads while repairing forward. Do not drop columns
+   the compatible build below for reads while repairing forward. Do not drop columns
    or restore an older database over newer storage. A database restore alone
    cannot recover removed files.
+
+### Prepare the rollback build before release
+
+From a clean reviewed checkout with the pre-feature commit available locally,
+prepare and validate the fallback before serving multi-photo pages.
+
+```sh
+fallback=$(bash scripts/prepare-gallery-rollback.sh) && (
+  cd "$fallback" && npm ci && npm test && npm run build
+)
+```
+
+The script exports the pinned previous application into a new temporary
+directory and includes the current artwork route, photo resolver and regression
+test. Record the tested artifact for each host. Keep the migrated database.
+Do not restore an unpatched legacy deployment, including via DNS or traffic
+switching. It ignores photo selectors and returns the wrong canvas. With the
+compatible build verify a previously open page's secondary URL returns that
+photo even after promotion, removed and inaccessible photos return 404, and
+the URL without a selector still serves the current primary. Keep artist
+writes paused until the current editor and pending cleanup controls return.
 
 ### Development smoke checks
 
