@@ -18,8 +18,11 @@ const bundle = await build({
     setup(builder) {
       const mocks = {
         '@/lib/db': 'export const requireArtist = () => window.artist()',
-        '@/lib/page-metadata': 'export const adminMetadata = () => ({})',
-        './actions': 'export const createDraft = () => window.created++, signOut = () => window.exited++',
+        '@/lib/page-metadata': 'export const pageMetadata = () => ({}), adminMetadata = () => ({})',
+        './delete-painting': 'export const retryCleanup = () => {}',
+        '../../delete-painting': 'export const deletePainting = (...args) => window.removePainting(...args)',
+        '@/lib/gallery': 'export const publishedPaintings = async () => window.publicWorks',
+        './actions': 'export const manageCollection = (_, form) => window.collection(form), saveOrder = (_, form) => window.order(form), createDraft = () => window.created++, signOut = () => window.exited++',
         'next/link': 'export default function Link({prefetch, ...props}) {return <a {...props} />}',
         'next/image': 'export default function Image({unoptimized, ...props}) {return <img {...props} />}',
       };

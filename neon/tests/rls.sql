@@ -378,4 +378,157 @@ BEGIN
 END;
 $$;
 
+RESET ROLE;
+INSERT INTO public.collections(id, name) VALUES
+ ('20000000-0000-4000-8000-000000000001','Fixture visible series'),
+ ('20000000-0000-4000-8000-000000000002','Fixture hidden series'),
+ ('20000000-0000-4000-8000-000000000003','Fixture empty series');
+UPDATE public.paintings SET collection_id = '20000000-0000-4000-8000-000000000001',
+  secondary_paths = ARRAY[id::text || '/b.webp'], featured = true
+  WHERE id = '10000000-0000-4000-8000-000000000002';
+UPDATE public.paintings SET collection_id = '20000000-0000-4000-8000-000000000002',
+  photo_path = id::text || '/a.webp', secondary_paths = ARRAY[id::text || '/b.webp'], featured = true
+  WHERE id IN ('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000003');
+
+SET LOCAL ROLE anonymous;
+SELECT set_config('request.jwt.claims','{"role":"anonymous"}',true) IS NOT NULL;
+DO $$
+BEGIN
+  IF (SELECT count(id) FROM public.collections WHERE name LIKE 'Fixture % series') <> 1
+     OR NOT EXISTS (SELECT FROM public.collections WHERE name = 'Fixture visible series')
+     OR EXISTS (SELECT FROM public.paintings WHERE id IN ('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000003'))
+     OR NOT EXISTS (SELECT FROM public.paintings WHERE id='10000000-0000-4000-8000-000000000002'
+        AND featured AND availability='sold' AND cardinality(photo_ids)=2)
+     OR has_table_privilege(current_user,'public.painting_lifecycle','SELECT')
+     OR has_function_privilege(current_user,'public.reorder_gallery(uuid[],uuid[])','EXECUTE')
+     OR has_function_privilege(current_user,'public.pending_cleanup(uuid,uuid)','EXECUTE')
+     OR has_function_privilege(current_user,'public.finish_cleanup(uuid,uuid,uuid)','EXECUTE')
+  THEN RAISE EXCEPTION 'Anonymous artwork boundary'; END IF;
+END $$;
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims','{"role":"authenticated","sub":"00000000-0000-4000-8000-000000000001"}',true) IS NOT NULL;
+DO $$
+BEGIN
+  IF EXISTS (SELECT FROM public.collections WHERE name='Fixture hidden series')
+     OR EXISTS (SELECT FROM public.painting_lifecycle)
+     OR has_table_privilege(current_user,'public.painting_object_keys','SELECT')
+  THEN RAISE EXCEPTION 'Private data leaked'; END IF;
+  DELETE FROM public.collections WHERE name='Fixture visible series';
+  IF FOUND THEN RAISE EXCEPTION 'Non-artist collection delete'; END IF;
+  BEGIN
+    PERFORM public.pending_cleanup(NULL,NULL);
+    RAISE EXCEPTION 'Non-artist cleanup read';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM public.finish_cleanup(NULL,NULL,NULL);
+    RAISE EXCEPTION 'Non-artist cleanup write';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM public.reorder_gallery('{}','{}');
+    RAISE EXCEPTION 'Non-artist reorder';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    INSERT INTO public.collections(name) VALUES ('Blocked');
+    RAISE EXCEPTION 'Non-artist creation';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END $$;
+
+SELECT set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('gallery_test.artist_id'),'role','authenticated')::text,true) IS NOT NULL;
+DO $$
+DECLARE
+  work uuid := '10000000-0000-4000-8000-000000000002';
+  other_work uuid := '10000000-0000-4000-8000-000000000003';
+  item public.paintings%ROWTYPE;
+  before_ids uuid[];
+  versions uuid[];
+  desired uuid[];
+  cid uuid;
+  prior uuid;
+BEGIN
+  INSERT INTO public.collections(name) VALUES ('Fixture new') RETURNING id INTO cid;
+  UPDATE public.collections SET name='Fixture renamed', description='Synthetic' WHERE id=cid;
+  BEGIN
+    INSERT INTO public.collections(name) VALUES ('  ');
+    RAISE EXCEPTION 'Blank name';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  SELECT * INTO item FROM public.paintings WHERE id=work;
+  before_ids := item.photo_ids;
+  prior := item.revision;
+  UPDATE public.paintings SET collection_id=cid, photo_path=secondary_paths[1],
+    secondary_paths=ARRAY[photo_path], revision=gen_random_uuid()
+    WHERE id=work AND revision=prior RETURNING * INTO item;
+  IF item.photo_ids <> ARRAY[before_ids[2],before_ids[1]] OR item.revision=prior THEN
+    RAISE EXCEPTION 'Promotion lost identity'; END IF;
+  DELETE FROM public.paintings WHERE id=work AND revision=prior;
+  IF FOUND THEN RAISE EXCEPTION 'Stale deletion'; END IF;
+  BEGIN
+    UPDATE public.paintings SET photo_path=id::text || '/cc.webp' WHERE id=work;
+    RAISE EXCEPTION 'Unsafe legacy replacement';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN
+    UPDATE public.paintings SET secondary_paths=ARRAY[other_work::text || '/b.webp'] WHERE id=work;
+    RAISE EXCEPTION 'Wrong owner';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN
+    UPDATE public.paintings SET secondary_paths=ARRAY[photo_path] WHERE id=work;
+    RAISE EXCEPTION 'Duplicate path';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN
+    UPDATE public.paintings SET photo_path=NULL,secondary_paths='{}',revision=gen_random_uuid() WHERE id=work;
+    RAISE EXCEPTION 'Published without photo';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  UPDATE public.paintings SET secondary_paths=ARRAY(SELECT work::text || '/' || i || '.webp' FROM generate_series(1,5) i)
+    WHERE id=work RETURNING * INTO item;
+  IF cardinality(item.photo_ids) <> 6 THEN RAISE EXCEPTION 'Missing photos'; END IF;
+  BEGIN
+    UPDATE public.paintings SET secondary_paths=array_append(secondary_paths,work::text || '/6.webp') WHERE id=work;
+    RAISE EXCEPTION 'Seventh photo';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN
+    UPDATE public.paintings SET secondary_paths=ARRAY[work::text || '/abcd.webp'] WHERE id=work;
+    RAISE EXCEPTION 'Reused retired key';
+  EXCEPTION WHEN unique_violation THEN NULL; END;
+  DELETE FROM public.collections WHERE id=cid;
+  IF NOT EXISTS (SELECT FROM public.paintings WHERE id=work AND collection_id IS NULL) THEN
+    RAISE EXCEPTION 'Collection cascade'; END IF;
+  UPDATE public.paintings SET visibility='published',width=5,height=7 WHERE id=other_work;
+  SELECT array_agg(revision ORDER BY gallery_rank DESC), array_agg(id ORDER BY gallery_rank)
+    INTO versions, desired FROM public.paintings WHERE visibility='published';
+  IF desired[cardinality(desired)] <> other_work THEN RAISE EXCEPTION 'Publication placement'; END IF;
+  IF public.reorder_gallery(versions,desired[2:]) OR public.reorder_gallery(versions,array_fill(work, ARRAY[cardinality(desired)]))
+    OR public.reorder_gallery(NULL,desired) THEN RAISE EXCEPTION 'Invalid order accepted'; END IF;
+  IF NOT public.reorder_gallery(versions,desired) THEN RAISE EXCEPTION 'Valid order rejected'; END IF;
+  IF public.reorder_gallery(versions,desired) THEN RAISE EXCEPTION 'Stale order accepted'; END IF;
+  IF desired <> (SELECT array_agg(id ORDER BY gallery_rank DESC) FROM public.paintings WHERE visibility='published')
+  THEN RAISE EXCEPTION 'Order stale guard or persistence'; END IF;
+  BEGIN
+    UPDATE public.paintings SET gallery_rank = 0 WHERE id=work;
+    RAISE EXCEPTION 'Direct rank write';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  UPDATE public.paintings SET visibility='hidden' WHERE id=other_work;
+  IF EXISTS (SELECT FROM public.paintings WHERE id=other_work AND gallery_rank IS NOT NULL) THEN
+    RAISE EXCEPTION 'Hidden work retained rank'; END IF;
+  FOR item IN SELECT * FROM public.paintings WHERE id IN (work,other_work,'10000000-0000-4000-8000-000000000001') LOOP
+    DELETE FROM public.paintings WHERE id=item.id AND revision=item.revision;
+    IF NOT EXISTS (SELECT FROM public.painting_lifecycle WHERE painting_id=item.id AND deleted_revision=item.revision)
+    THEN RAISE EXCEPTION 'Missing receipt'; END IF;
+    IF (SELECT count(*) FROM public.pending_cleanup(item.id,item.revision)) <> cardinality(item.photo_ids)
+       OR EXISTS (SELECT FROM public.pending_cleanup(item.id,gen_random_uuid()))
+       OR public.finish_cleanup(item.id,gen_random_uuid(),item.photo_ids[1])
+       OR public.finish_cleanup(item.id,item.revision,gen_random_uuid())
+    THEN RAISE EXCEPTION 'Wrong cleanup manifest'; END IF;
+    IF NOT public.finish_cleanup(item.id,item.revision,item.photo_ids[1]) THEN RAISE EXCEPTION 'Cleanup failed'; END IF;
+    IF NOT public.finish_cleanup(item.id,item.revision,item.photo_ids[1]) THEN RAISE EXCEPTION 'Repeated cleanup failed'; END IF;
+    IF NOT EXISTS (SELECT FROM public.painting_lifecycle WHERE painting_id=item.id
+      AND deleted_photos=item.photo_ids AND pending_photos=item.photo_ids[2:])
+    THEN RAISE EXCEPTION 'Incorrect remaining photos'; END IF;
+    BEGIN
+      INSERT INTO public.paintings(id) VALUES (item.id);
+      RAISE EXCEPTION 'Reclaimed painting identity';
+    EXCEPTION WHEN unique_violation THEN NULL; END;
+  END LOOP;
+  RAISE NOTICE 'PASS: Photo ownership, collections, publication order and deletion';
+END $$;
+RESET ROLE;
 ROLLBACK;

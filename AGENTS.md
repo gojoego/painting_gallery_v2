@@ -332,3 +332,23 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## Artwork management invariants
+
+- Keep photo_path authoritative and secondary_paths ordered. Allow six photos
+  total, one upload per save. Promote, reorder and remove in one revision-checked
+  write. Resolve only currently attached photo_ids through the artwork route.
+- Keep the single-use painting and object registries. Never recycle identifiers.
+  Require explicit deletion confirmation and a matching revision. Confirm the
+  delete or matching receipt before storage cleanup. Preserve uncertain objects.
+- Show at most three published featured works in gallery order, including sold
+  works. Fall back to published order. Keep collection membership optional and
+  unassign on collection deletion. Hide collections without published works.
+- Reorder the complete published snapshot through reorder_gallery. Preserve the
+  revision check, newest publication first and independent dashboard sorting.
+- Follow README's database-first release and rollback procedure. Apply only
+  approved pending migrations 202612200001 through 202612200006 in order,
+  refresh the target Data API cache and verify API permissions before release.
+  Drain legacy writers and retain schema and media on application rollback.
+  Run development RLS, dashboard and painting smoke tests plus the manual
+  multi-photo, deletion, collection, featured and competing-edit checks.

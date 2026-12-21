@@ -9,7 +9,11 @@ import { Input } from '@/components/ui/input';
 
 type Result = ActionState & { revision: number; visibility?: string };
 
-export function PaintingForm({ painting: p }: { painting: Painting }) {
+export function PaintingForm({ painting: p, collections = [] }: {
+  painting: Painting;
+  collections?: { id: string; name: string }[];
+}) {
+  const [reordered, setReordered] = useState(false);
   const [selected, setSelected] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const [edited, setEdited] = useState(false);
@@ -22,6 +26,7 @@ export function PaintingForm({ painting: p }: { painting: Painting }) {
       if (result.success) {
         setEdited(false);
         setSelected(false);
+        setReordered(false);
       }
       return {
         ...result,
@@ -40,16 +45,21 @@ export function PaintingForm({ painting: p }: { painting: Painting }) {
       onChange={event => {
         const fields = Array.from(event.currentTarget.elements);
         setEdited(fields.some(field => {
-          if (field instanceof HTMLSelectElement) return field.value !== p.availability;
+          if (field instanceof HTMLInputElement && field.type === 'checkbox') return field.checked !== field.defaultChecked;
+          if (field instanceof HTMLSelectElement) {
+            if (field.name === 'collection_id') return field.value !== (p.collection_id ?? '');
+            return field.name === 'availability' && field.value !== p.availability;
+          }
           if (field instanceof HTMLTextAreaElement) return field.value !== field.defaultValue;
           return field instanceof HTMLInputElement && field.type !== 'file' &&
             (field.validity.badInput || field.value !== field.defaultValue);
         }));
       }}>
-      <UnsavedChanges dirty={edited || selected} saving={pending} />
+      <UnsavedChanges dirty={edited || selected || reordered} saving={pending} />
       <fieldset key={state.revision} disabled={pending}>
+        <input type="hidden" name="revision" value={p.revision} />
         <div className="editor-grid">
-          <PaintingImage painting={p} setBlocked={setBlocked} setSelected={setSelected} />
+          <PaintingImage painting={p} setBlocked={setBlocked} setSelected={setSelected} setReordered={setReordered} />
           <div>
             <h2>The details</h2>
             <label>Title <span>(optional)</span>
@@ -73,12 +83,23 @@ export function PaintingForm({ painting: p }: { painting: Painting }) {
             <label>Description <span>(optional)</span>
               <textarea name="description" maxLength={5000} rows={5} defaultValue={p.description ?? ''} />
             </label>
+            <label>Collection or series
+              <select name="collection_id" defaultValue={p.collection_id ?? ''}>
+                <option value="">Unassigned</option>
+                {collections.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
+            </label>
             <label>Availability
               <select name="availability" defaultValue={p.availability}>
                 <option value="available">Available</option>
                 <option value="sold">Sold</option>
               </select>
             </label>
+            <label>
+              <input type="checkbox" name="featured" defaultChecked={p.featured} className="mr-2 size-4 accent-[#676c46]" />
+              Featured on homepage when published
+            </label>
+            <p className="muted">The first three featured works in gallery order appear on the homepage.</p>
             <p className="muted">Sold paintings remain in the public gallery when published.</p>
           </div>
         </div>
@@ -93,7 +114,7 @@ export function PaintingForm({ painting: p }: { painting: Painting }) {
         {!pending && state.error && <p role="alert" className="error-message">
           {state.visibility && `Save attempt (${state.visibility}): `}{state.error}
         </p>}
-        {!pending && !edited && !selected && state.success && <p role="status" className="success-message">{state.success}</p>}
+        {!pending && !edited && !selected && !reordered && state.success && <p role="status" className="success-message">{state.success}</p>}
       </div>
     </form>
   );

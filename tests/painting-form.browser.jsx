@@ -29,7 +29,7 @@ window.save = async (_, previous, form) => {
     return { error: 'Missing photo' };
   }
   if (++writes === 1) return { error: 'Database failure' };
-  painting = { ...painting, ...values, photo_path: 'new.webp', price_cents: values.price };
+  painting = { ...painting, ...values, photo_ids: ['new'], price_cents: values.price };
   render();
   return { success: 'Saved' };
 };
@@ -173,7 +173,7 @@ async function run() {
     await tick();
     check(!preview() && button('Choose image'), 'remove new selection');
   }
-  painting = { ...painting, photo_path: 'old.webp' };
+  painting = { ...painting, photo_ids: ['old'] };
   render();
   await tick();
   const mobile = Number(new URLSearchParams(location.search).get('width')) < 800;
@@ -209,7 +209,7 @@ async function run() {
   button('Cancel replacement').click();
   await tick();
   check(!preview() && revoked.has(url) && !field('photo').files.length, 'remove');
-  check(saved().src.endsWith('?v=old.webp') && document.activeElement === button('Choose image'), 'saved image and focus');
+  check(saved().src.endsWith('?photo=old') && document.activeElement === button('Choose image'), 'saved image and focus');
   await select(file);
   check(preview() && field('photo').files[0] === file, 'reselect');
   const zone = button('Change image').closest('.border-dashed');
@@ -318,7 +318,7 @@ async function run() {
   await tick();
   await tick();
   check(!preview() && revoked.has(url) && button('Choose image'), 'clear preview');
-  check(saved().src.endsWith('?v=new.webp'), 'refreshed saved image');
+  check(saved().src.endsWith('?photo=new'), 'refreshed saved image');
   check(uploads.length === 3 && uploads.every(upload => upload === file), 'same optimized file on retries');
   check(submissions === 5 && writes === 2, 'duplicate submission');
   check(form.querySelector('[role=status]') && !field('photo').files.length, 'successful save');
@@ -338,6 +338,28 @@ async function run() {
   button('Cancel replacement').click();
   await tick();
   check(!guarded(), 'image cancellation restored saved state');
+  painting = { ...painting, photo_ids: ['first', 'second', 'third'] };
+  render();
+  await tick();
+  const ids = () => new FormData(form).getAll('photoId').join();
+  button('Make primary').click();
+  await tick();
+  check(ids() === 'second,first,third' && guarded(), 'primary selection');
+  button('Move down').click();
+  await tick();
+  check(ids() === 'second,third,first', 'secondary order');
+  button('Remove photo').click();
+  await tick();
+  check(ids() === 'third,first' && new FormData(form).get('removedId') === 'second', 'staged removal');
+  button('Undo photo changes').click();
+  await tick();
+  check(ids() === 'first,second,third' && !guarded(), 'undo');
+  field('target').value = 'add';
+  field('target').dispatchEvent(new Event('change', { bubbles: true }));
+  await select(transparent);
+  check(new FormData(form).get('target') === 'add' && button('Remove selection'), 'individual addition');
+  button('Remove selection').click();
+  await tick();
   await checkProfile();
 }
 run().catch(error => fetch('/result?status=' + encodeURIComponent(error.message)));

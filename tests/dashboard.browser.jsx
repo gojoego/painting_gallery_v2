@@ -1,3 +1,8 @@
+import { CollectionForm } from '../app/admin/collections/collection-form';
+import { DeleteButton } from '../app/admin/paintings/[id]/delete-button';
+import { OrderForm } from '../app/admin/order/order-form';
+import { Photos } from '../app/gallery/[id]/photos';
+import Gallery from '../app/gallery/page';
 import { createRoot } from 'react-dom/client';
 import { Inactivity } from '../app/admin/inactivity';
 import { UnsavedChanges } from '../app/admin/unsaved-changes';
@@ -9,7 +14,7 @@ function check(value, message) {
 }
 const paintings = [
   { id: 'tall', medium: 'Oil on canvas', price_cents: 1200, created_at: '2026-01-03', photo_path: 'private-a', title: 'W'.repeat(200), visibility: 'hidden', availability: 'sold' },
-  { id: 'wide', medium: 'Oil on linen', price_cents: null, created_at: '2026-01-02', photo_path: 'private-b', title: 'Landscape', visibility: 'published', availability: 'available' },
+  { id: 'wide', collection_id: 'series', featured: true, medium: 'Oil on linen', price_cents: null, created_at: '2026-01-02', photo_path: 'private-b', title: 'Landscape', visibility: 'published', availability: 'available' },
   { id: 'blank', medium: null, price_cents: 500, created_at: '2026-01-01', title: null, visibility: 'draft', availability: 'available' },
 ];
 let queries = 0;
@@ -42,13 +47,13 @@ function summary() {
 
 async function checkManagement() {
   const search = document.querySelector('input[type=search]');
-  const [visibility, availability, sort] = document.querySelectorAll('select');
+  const [visibility, availability, sort, collection] = document.querySelectorAll('select');
   const reset = [...document.querySelectorAll('button')].find(button => button.textContent === 'Reset filters');
   const count = document.querySelector('[role=status]');
   const totals = 'Total paintings=3,Published=1,Available=2,Sold=1';
   const order = () => links().map(link => link.pathname.split('/').pop()).join(',');
   check(summary() === totals, 'collection totals');
-  for (const field of [search, visibility, availability, sort, reset]) {
+  for (const field of [search, visibility, availability, sort, collection, reset]) {
     field.focus();
     check(field === document.activeElement && field.tabIndex === 0, 'control keyboard access');
     if (field !== reset) check(field.labels.length === 1, 'control label');
@@ -66,6 +71,11 @@ async function checkManagement() {
     await change(sort, value);
     check(order() === expected, 'dashboard sort ' + value);
   }
+  await change(collection, 'series');
+  check(order() === 'wide' && links()[0].textContent.includes('Featured'), 'collection and featured flag');
+  await change(collection, 'none');
+  check(order() === 'tall,blank', 'unassigned filter');
+  await change(collection, '');
   await change(search, 'dSCa');
   check(order() === 'wide', 'title search');
   await change(search, 'UnTiT');
@@ -93,9 +103,14 @@ async function checkManagement() {
 async function run() {
   const denied = new Error('denied');
   window.artist = () => { throw denied; };
-  check(await Admin().catch(error => error) === denied, 'artist guard');
+  check(await Admin({ searchParams: Promise.resolve({}) }).catch(error => error) === denied, 'artist guard');
   window.artist = () => ({
-    from(table) { check(table === 'paintings', 'collection'); return this; },
+    from(table) {
+      if (table === 'painting_lifecycle') return { select() { return this; }, neq() { return this; }, order: () => ({ data: [] }) };
+      if (table === 'collections') return { select: () => ({ order: () => ({ data: [{ id: 'series', name: 'Oils' }] }) }) };
+      check(table === 'paintings', 'collection');
+      return this;
+    },
     select() { return this; },
     order(column, options) {
       if (column === 'created_at') {
@@ -108,7 +123,7 @@ async function run() {
     },
   });
   async function render(key) {
-    const page = await Admin();
+    const page = await Admin({ searchParams: Promise.resolve({}) });
     root.render(<div key={key}>{page}</div>);
     await tick();
   }
@@ -175,10 +190,103 @@ async function run() {
   check(!links().length && document.querySelector('.empty-state') && document.body.textContent.includes('Create a painting'), 'empty');
   await choose(1);
   check(document.querySelector('.empty-state'), 'empty list');
+  await artworkControls();
   root.unmount();
   await checkInactivity();
   return 'PASS';
 }
+async function artworkControls() {
+  let saved = { id: 'series', revision: 'one', name: 'Dawn', description: 'Morning' };
+  let submitted;
+  window.collection = form => {
+    submitted = Object.fromEntries(form);
+    if (submitted.intent === 'reload') return { saved, success: 'Reloaded' };
+    if (submitted.revision !== saved.revision) return { error: 'Conflict' };
+    if (!submitted.name.trim()) return { error: 'Invalid' };
+    saved = { ...saved, name: submitted.name, revision: 'three' };
+    return { saved, success: 'Saved' };
+  };
+  const renderCollection = () => root.render(<CollectionForm key={saved.id} item={saved} />);
+  renderCollection();
+  await tick();
+  const fields = () => document.querySelector('form').elements;
+  const submit = async intent => {
+    document.querySelector('button[value=' + intent + ']').click();
+    await tick();
+  };
+  fields().namedItem('name').value = '   ';
+  await submit('update');
+  check(fields().namedItem('name').value === '   ', 'retain invalid input');
+  fields().namedItem('name').value = 'Local edit';
+  // Second editor saves, then an unrelated collection action revalidates the page.
+  saved = { ...saved, revision: 'two', name: 'Other edit', description: 'Evening' };
+  renderCollection();
+  await tick();
+  await submit('update');
+  check(submitted.revision === 'one' && submitted.description === 'Morning' &&
+    submitted.name === 'Local edit' && document.querySelector('[role=alert]'), 'stale edit');
+  fields().namedItem('confirm').checked = true;
+  await submit('delete');
+  check(submitted.revision === 'one' && saved.name === 'Other edit', 'stale delete');
+  await submit('reload');
+  check(fields().namedItem('name').value === 'Other edit' && fields().description.value === 'Evening', 'reload');
+  fields().namedItem('name').value = 'New edit';
+  await submit('update');
+  check(fields().revision.value === 'three' && fields().namedItem('name').value === 'New edit', 'advance saved baseline');
+  let attempts = 0;
+  window.removePainting = async () => { attempts++; await tick(); return { error: 'Stale revision' }; };
+  root.render(<DeleteButton id="tall" revision="test" title="Sunset" />);
+  await tick();
+  const remove = document.querySelector('button');
+  const dialog = document.querySelector('dialog');
+  remove.click();
+  check(dialog.open && dialog.textContent.includes('Sunset') && dialog.textContent.includes('permanently'), 'confirmation');
+  dialog.querySelector('button').click();
+  check(!dialog.open && !attempts, 'cancel deletion');
+  remove.click();
+  const confirm = dialog.querySelector('[name=confirm]');
+  confirm.click();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  check(confirm.disabled, 'deletion pending');
+  confirm.click();
+  await tick();
+  await tick();
+  check(attempts === 1 && dialog.querySelector('[role=alert]'), 'duplicate deletion');
+
+  let order;
+  window.order = form => { order = form.getAll('painting'); return { error: 'Stale order' }; };
+  root.render(<OrderForm items={paintings.map(p => ({ ...p, revision: p.id }))} saved={false} />);
+  await tick();
+  const down = document.querySelector('li button:last-child');
+  down.focus();
+  check(down === document.activeElement, 'keyboard reorder');
+  down.click();
+  await tick();
+  check(document.querySelector('li input').value === 'wide' && document.documentElement.scrollWidth <= innerWidth, 'mobile order');
+  document.querySelector('form').requestSubmit();
+  await tick();
+  check(order.join() === 'wide,tall,blank' && document.querySelector('[role=alert]'), 'order persistence payload');
+  const transfer = new DataTransfer();
+  const rows = document.querySelectorAll('li');
+  rows[0].dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: transfer }));
+  rows[1].dispatchEvent(new DragEvent('drop', { bubbles: true, dataTransfer: transfer }));
+  await tick();
+  check(document.querySelector('li input').value === 'tall', 'drag order');
+
+  root.render(<Photos id="tall" title="Painting" images={['first','second']} />);
+  await tick();
+  const second = document.querySelectorAll('button')[1];
+  second.focus();
+  second.click();
+  await tick();
+  check(document.querySelector('img').src.endsWith('?photo=second') && second.getAttribute('aria-pressed') === 'true', 'thumbnail');
+  window.publicWorks = [{ ...paintings[1], collection: { id: 'series', name: 'Oils' } },
+    { ...paintings[2], visibility: 'published' }];
+  root.render(await Gallery({ searchParams: Promise.resolve({ collection: 'series' }) }));
+  await tick();
+  check(document.querySelectorAll('.art-card').length === 1 && document.querySelector('a[href="/gallery"]'), 'public series');
+}
+
 // Independent same-origin browsing contexts share storage and BroadcastChannel.
 // Only the test clock is accelerated. The component uses its production limits.
 async function timerTab() {
