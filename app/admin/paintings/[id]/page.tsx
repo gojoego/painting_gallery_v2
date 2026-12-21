@@ -17,10 +17,11 @@ export default async function Edit({ params }: Readonly<{ params: Promise<{ id: 
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
   const [{ data, error }, collections] = await Promise.all([
-    db.from('paintings').select(editorFields).eq('id', id).single(),
+    db.from('paintings').select(editorFields).eq('id', id).maybeSingle(),
     db.from('collections').select('id,name').order('name'),
   ]);
-  if (error || !data) notFound();
+  if (error) throw new Error('Unable to load the painting. Please try again.');
+  if (!data) notFound();
   if (collections.error) throw new Error('Unable to load collections.');
   const painting = editorPainting(data);
   return (

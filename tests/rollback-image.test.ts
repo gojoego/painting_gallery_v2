@@ -16,6 +16,7 @@ test('an open detail page keeps its selected image across rollback and reorderin
   const b = id + '/b.webp';
   const reads: string[] = [];
   let visible = true;
+  let offline = false;
   const row = { photo_path: a, secondary_paths: [b], photo_ids: [first, second] };
   stub('../lib/db', { requestDb: async () => ({
     from() { return this; },
@@ -25,7 +26,7 @@ test('an open detail page keeps its selected image across rollback and reorderin
       assert.equal(value, id);
       return this;
     },
-    single() { return { data: visible ? row : null }; },
+    maybeSingle() { return offline ? { error: { message: 'internal' } } : { data: visible ? row : null }; },
   }) });
   stub('../lib/storage', { getPaintingPhoto: async (path: string) => {
     reads.push(path);
@@ -42,6 +43,11 @@ test('an open detail page keeps its selected image across rollback and reorderin
   assert.equal((await get(primary + '?photo=' + first)).status, 200);
   visible = false;
   assert.equal((await get(selected)).status, 404);
+  offline = true;
+  const unavailable = await get(selected);
+  assert.equal(unavailable.status, 503);
+  assert.equal(await unavailable.text(), '');
+  offline = false;
   visible = true;
   Object.assign(row, { photo_path: a, secondary_paths: [], photo_ids: [first] });
   assert.equal((await get(selected)).status, 404);

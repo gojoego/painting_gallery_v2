@@ -62,6 +62,7 @@ test('deletion requires confirmation and a matching revision or receipt before c
           return this;
         },
         delete() { deleting = true; return this; },
+        maybeSingle() { return { data: current }; },
         single() {
           if (table === 'painting_lifecycle') {
             if (this.fields === 'pending_photos') return { data: { pending_photos: [...pending.keys()] } };
