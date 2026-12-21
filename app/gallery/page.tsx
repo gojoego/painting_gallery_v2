@@ -30,7 +30,9 @@ export default async function Gallery({ searchParams }: { searchParams: Promise<
         </div>
       )}
       <div className="gallery-meta"><span>{paintings.length} {paintings.length === 1 ? 'painting' : 'paintings'}</span><span>{pickup}</span></div>
-      {paintings.length ? <div className="gallery-grid">{paintings.map(p => <PaintingCard key={p.id} painting={p} />)}</div> :
+      {paintings.length ? <div className="gallery-grid">{paintings.map((p, index) => (
+        <PaintingCard key={p.id} painting={p} loading={index < 3 ? 'eager' : 'lazy'} />
+      ))}</div> :
         <div className="empty-state"><h3>{collection ? 'No paintings in this collection.' : 'A collection in the making.'}</h3>
           <Link href="/gallery" className="text-link">View all paintings</Link>
         </div>}

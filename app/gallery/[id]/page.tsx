@@ -20,6 +20,8 @@ export default async function PaintingPage({ params }: Props) {
   const { id } = await params;
   const p = await getPainting(id);
   if (!p) notFound();
+  const size = dimensions(p);
+  const price = priceOf(p);
   return (
     <section className="page-section">
       <Link className="text-link" href="/gallery">
@@ -50,16 +52,16 @@ export default async function PaintingPage({ params }: Props) {
                 <dd>{p.medium}</dd>
               </>
             )}
-            {dimensions(p) && (
+            {size && (
               <>
                 <dt>Dimensions (W × H × D)</dt>
-                <dd>{dimensions(p)}</dd>
+                <dd>{size}</dd>
               </>
             )}
-            {priceOf(p) && (
+            {price && (
               <>
                 <dt>Price · USD</dt>
-                <dd>{priceOf(p)}</dd>
+                <dd>{price}</dd>
               </>
             )}
           </dl>

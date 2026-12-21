@@ -25,12 +25,11 @@ export type EditablePainting = Omit<Painting, 'photo_path' | 'collection'> &
 export const titleOf = (p: Pick<Painting, 'title'>) => p.title?.trim() || 'Untitled';
 export const dimensions = (p: Pick<Painting, 'width' | 'height' | 'depth'>) =>
   p.width && p.height ? `${p.width} × ${p.height}${p.depth ? ` × ${p.depth}` : ''} in` : null;
+const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+
 export const priceOf = (p: Pick<Painting, 'price_cents'>) =>
-  p.price_cents === null
-    ? null
-    : new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(
-        p.price_cents / 100,
-      );
+  p.price_cents === null ? null : dollars.format(p.price_cents / 100);
+
 function parsePrice(value: string) {
   if (!value) return null;
   const [dollars, cents = ''] = value.split('.');

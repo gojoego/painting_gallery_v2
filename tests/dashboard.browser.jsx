@@ -282,6 +282,11 @@ async function artworkControls() {
   check(document.querySelector('img').src.endsWith('?photo=second') && second.getAttribute('aria-pressed') === 'true', 'thumbnail');
   window.publicWorks = [{ ...paintings[1], collection: { id: 'series', name: 'Oils' } },
     { ...paintings[2], visibility: 'published' }];
+  window.publicWorks.push(...['third', 'fourth'].map(id => ({ ...window.publicWorks[1], id })));
+  root.render(await Gallery({ searchParams: Promise.resolve({}) }));
+  await tick();
+  check([...document.querySelectorAll('.art-card img')].map(img => img.loading).join() ===
+    'eager,eager,eager,lazy', 'first gallery row loading');
   root.render(await Gallery({ searchParams: Promise.resolve({ collection: 'series' }) }));
   await tick();
   check(document.querySelectorAll('.art-card').length === 1 && document.querySelector('a[href="/gallery"]'), 'public series');
