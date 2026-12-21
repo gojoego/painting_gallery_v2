@@ -42,7 +42,7 @@ test('painting saves authorize, validate and reconcile replacement photos', asyn
           if (mode === 'unknown') throw new Error('timeout');
           stored = update.photo_path ?? stored;
           if (mode === 'lost') throw new Error('lost response');
-          return { data: { id } };
+          return { data: { id, revision: crypto.randomUUID(), photo_ids: [imageId] } };
         },
       };
     },

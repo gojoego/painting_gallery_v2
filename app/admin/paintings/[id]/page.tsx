@@ -27,7 +27,7 @@ export default async function Edit({ params }: Readonly<{ params: Promise<{ id: 
       <Link href="/admin" className="text-link">← Your paintings</Link>
       <p className="eyebrow">PRIVATE STUDIO · {data.visibility}</p>
       <h1>{titleOf(data)}</h1>
-      <PaintingForm painting={painting} collections={collections.data ?? []} />
+      <PaintingForm key={id} painting={painting} collections={collections.data ?? []} />
       <DeleteButton id={id} revision={data.revision} title={titleOf(data)} />
     </section>
   );

@@ -9,10 +9,12 @@ import { Input } from '@/components/ui/input';
 
 type Result = ActionState & { revision: number; visibility?: string };
 
-export function PaintingForm({ painting: p, collections = [] }: {
+export function PaintingForm({ painting, collections = [] }: {
   painting: Painting;
   collections?: { id: string; name: string }[];
 }) {
+  // Uncontrolled inputs and attachment IDs must keep the revision they were opened with.
+  const [p, setBaseline] = useState(painting);
   const [reordered, setReordered] = useState(false);
   const [selected, setSelected] = useState(false);
   const [blocked, setBlocked] = useState(false);
@@ -22,14 +24,16 @@ export function PaintingForm({ painting: p, collections = [] }: {
       // Reject oversized files before Next's request limit can abort the action.
       const photo = form.get('photo');
       const error = photo instanceof File && (photo.name || photo.size) ? photoError(photo) : undefined;
-      const result: ActionState = error ? { error } : await savePainting(p.id, {}, form);
-      if (result.success) {
+      const result = error ? { error, saved: undefined, success: undefined } : await savePainting(p.id, {}, form);
+      if (result.saved) {
+        setBaseline(result.saved);
         setEdited(false);
         setSelected(false);
         setReordered(false);
       }
       return {
-        ...result,
+        success: result.success,
+        error: result.error,
         visibility: String(form.get('visibility') ?? ''),
         revision: previous.revision + (result.success ? 1 : 0),
       };

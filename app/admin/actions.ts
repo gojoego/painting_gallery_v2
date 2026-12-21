@@ -13,12 +13,14 @@ import {
 } from '@/lib/storage';
 import { pathsOf, planPhotos, type PhotoRow } from '@/lib/photos';
 import { maxPhotoBytes, photoSizeError } from '@/lib/painting-upload';
-import { paintingSchema, canPublish } from '@/lib/painting';
+import { paintingSchema, canPublish, type Painting } from '@/lib/painting';
 
 export type ActionState = {
   error?: string;
   success?: string;
 };
+
+type PaintingResult = ActionState & { saved?: Painting };
 
 type Database = Awaited<ReturnType<typeof requireArtist>>;
 
@@ -184,7 +186,7 @@ async function persistPainting(
   painting: PaintingValues,
   snapshot: PhotoRow & { revision: string },
   form: FormData,
-): Promise<string | null> {
+): Promise<string | Painting> {
   let photo: ProcessedPhoto;
 
   try {
@@ -235,6 +237,7 @@ async function persistPainting(
     }
   }
 
+  let saved: Painting;
   try {
     const { data, error } = await db
       .from('paintings')
@@ -249,10 +252,10 @@ async function persistPainting(
       })
       .eq('id', id)
       .eq('revision', snapshot.revision)
-      .select('id')
+      .select('id,title,medium,description,width,height,depth,price_cents,availability,visibility,featured,collection_id,revision,photo_ids')
       .single();
 
-    if (error || data?.id !== id) {
+    if (error || data?.id !== id || !data.revision || !Array.isArray(data.photo_ids)) {
       if (error && /^(22|23|42)[0-9A-Z]{3}$/.test(error.code) && error.code !== '23505') {
         // PostgreSQL confirmed a data, constraint,
         // or access violation.
@@ -263,6 +266,7 @@ async function persistPainting(
 
       return 'Unable to save the painting. Please try again.';
     }
+    saved = { ...data, photo_path: null };
   } catch (error) {
     unstable_rethrow(error);
     await reconcilePhoto(db, id, uploaded, removed);
@@ -271,7 +275,7 @@ async function persistPainting(
 
   await Promise.all(removed.map(removePhoto));
 
-  return null;
+  return saved;
 }
 
 function getSuccessMessage(
@@ -291,7 +295,7 @@ export async function savePainting(
   id: string,
   _: ActionState,
   form: FormData
-): Promise<ActionState> {
+): Promise<PaintingResult> {
   try {
     return await saveArtistPainting(id, form);
   } catch (error) {
@@ -300,7 +304,7 @@ export async function savePainting(
   }
 }
 
-async function saveArtistPainting(id: string, form: FormData): Promise<ActionState> {
+async function saveArtistPainting(id: string, form: FormData): Promise<PaintingResult> {
   const db = await requireArtist();
 
   if (!z.uuid().safeParse(id).success) {
@@ -335,7 +339,7 @@ async function saveArtistPainting(id: string, form: FormData): Promise<ActionSta
     return { error: 'Unable to load the painting. Please try again.' };
   }
 
-  const error = await persistPainting(
+  const result = await persistPainting(
     db,
     id,
     parsed.data,
@@ -343,13 +347,14 @@ async function saveArtistPainting(id: string, form: FormData): Promise<ActionSta
     form
   );
 
-  if (error) {
-    return { error };
+  if (typeof result === 'string') {
+    return { error: result };
   }
 
   revalidatePath('/', 'layout');
 
   return {
+    saved: result,
     success: getSuccessMessage(parsed.data.visibility),
   };
 }

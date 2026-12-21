@@ -9,8 +9,9 @@ function check(value, message) {
 }
 const tick = () => new Promise(resolve => setTimeout(resolve, 50));
 const root = createRoot(document.querySelector('div'));
-let painting = { id: 'test', medium: 'Old', depth: 1, availability: 'available', price_cents: null };
-const render = () => root.render(<PaintingForm painting={painting} />);
+let painting = { id: 'test', revision: 'original', medium: 'Old', depth: 1, availability: 'available', price_cents: null };
+let mount = 0;
+const render = () => root.render(<PaintingForm key={mount} painting={painting} />);
 let accessUnavailable = false;
 let writes = 0;
 let submissions = 0;
@@ -29,9 +30,9 @@ window.save = async (_, previous, form) => {
     return { error: 'Missing photo' };
   }
   if (++writes === 1) return { error: 'Database failure' };
-  painting = { ...painting, ...values, photo_ids: ['new'], price_cents: values.price };
+  painting = { ...painting, ...values, revision: 'saved', photo_ids: ['new'], price_cents: values.price };
   render();
-  return { success: 'Saved' };
+  return { success: 'Saved', saved: painting };
 };
 
 function guarded() {
@@ -98,7 +99,7 @@ async function checkProfile() {
 async function run() {
   render();
   await tick();
-  const form = document.querySelector('form');
+  let form = document.querySelector('form');
   const field = name => form.elements.namedItem(name);
   await edit(field('title'), 'New title');
   check(guarded() && form.textContent.includes('Unsaved changes'), 'painting dirty');
@@ -173,9 +174,14 @@ async function run() {
     await tick();
     check(!preview() && button('Choose image'), 'remove new selection');
   }
+  // Open an existing painting as a fresh editor, carrying the fixture inputs.
   painting = { ...painting, photo_ids: ['old'] };
+  mount++;
   render();
   await tick();
+  form = document.querySelector('form');
+  for (const [name, value] of Object.entries(input)) field(name).value = value;
+  field('availability').dispatchEvent(new Event('change', { bubbles: true }));
   const mobile = Number(new URLSearchParams(location.search).get('width')) < 800;
   check(matchMedia('(max-width: 800px)').matches === mobile, 'viewport');
   let file;
@@ -308,6 +314,13 @@ async function run() {
   await fetch('/measurement?' + file.size);
   url = preview().src;
   check(sources.get(url) === file, 'optimized preview');
+  const baseline = painting;
+  painting = { ...painting, revision: 'concurrent', title: 'Other edit', photo_ids: ['other'] };
+  render();
+  await tick();
+  check(field('title').value === input.title && field('revision').value === 'original' &&
+    saved().src.endsWith('?photo=old') && preview().src === url, 'revalidation mixed the editing baseline');
+  painting = baseline;
   accessUnavailable = true;
   await failure('hidden', 'Could not confirm the save');
   check(preview().src === url && form.isConnected && field('photo').files[0] === file, 'editor reset after access check failed');
@@ -318,6 +331,7 @@ async function run() {
   await tick();
   await tick();
   check(!preview() && revoked.has(url) && button('Choose image'), 'clear preview');
+  check(field('revision').value === 'saved', 'confirmed revision');
   check(saved().src.endsWith('?photo=new'), 'refreshed saved image');
   check(uploads.length === 3 && uploads.every(upload => upload === file), 'same optimized file on retries');
   check(submissions === 5 && writes === 2, 'duplicate submission');
@@ -339,8 +353,10 @@ async function run() {
   await tick();
   check(!guarded(), 'image cancellation restored saved state');
   painting = { ...painting, photo_ids: ['first', 'second', 'third'] };
+  mount++;
   render();
   await tick();
+  form = document.querySelector('form');
   const ids = () => new FormData(form).getAll('photoId').join();
   button('Make primary').click();
   await tick();
