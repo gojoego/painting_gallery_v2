@@ -23,9 +23,9 @@ export type EditablePainting = Omit<Painting, 'photo_path' | 'collection'> &
   Required<Pick<Painting, 'revision' | 'photo_ids' | 'featured' | 'collection_id'>>;
 
 export const titleOf = (p: Pick<Painting, 'title'>) => p.title?.trim() || 'Untitled';
-export const dimensions = (p: Painting) =>
+export const dimensions = (p: Pick<Painting, 'width' | 'height' | 'depth'>) =>
   p.width && p.height ? `${p.width} × ${p.height}${p.depth ? ` × ${p.depth}` : ''} in` : null;
-export const priceOf = (p: Painting) =>
+export const priceOf = (p: Pick<Painting, 'price_cents'>) =>
   p.price_cents === null
     ? null
     : new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(

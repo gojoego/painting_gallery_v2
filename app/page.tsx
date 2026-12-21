@@ -1,13 +1,12 @@
 /* eslint-disable @next/next/no-img-element */
-import { homepageSelection } from '@/lib/featured';
 import Link from 'next/link';
-import { publishedPaintings } from '@/lib/gallery';
+import { homepagePaintings } from '@/lib/gallery';
 import { PaintingCard } from '@/components/painting-card';
 import { titleOf } from '@/lib/painting';
 import { publicProfile } from '@/lib/artist-profile';
 export default async function HomePage() {
   const { brand: artistName, name } = await publicProfile();
-  const paintings = homepageSelection(await publishedPaintings());
+  const paintings = await homepagePaintings();
   const featured = paintings[0];
   return (
     <>

@@ -2,15 +2,13 @@ import { pageMetadata } from '@/lib/page-metadata';
 import { Photos } from './photos';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { publishedPaintings } from '@/lib/gallery';
+import { publishedPaintingById } from '@/lib/gallery';
 import { dimensions, priceOf, titleOf, pickup } from '@/lib/painting';
 import { publicProfile } from '@/lib/artist-profile';
 import { cache } from 'react';
 
 type Props = { params: Promise<{ id: string }> };
-const getPainting = cache(async (id: string) =>
-  (await publishedPaintings()).find((p) => p.id === id),
-);
+const getPainting = cache(publishedPaintingById);
 
 export async function generateMetadata({ params }: Props) {
   const painting = await getPainting((await params).id);

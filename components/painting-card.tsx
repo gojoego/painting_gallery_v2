@@ -1,7 +1,8 @@
+import type { GalleryCard } from '@/lib/gallery';
 /* eslint-disable @next/next/no-img-element */
 import Link from 'next/link';
-import { dimensions, priceOf, titleOf, type Painting } from '@/lib/painting';
-export function PaintingCard({ painting: p }: { painting: Painting }) {
+import { dimensions, priceOf, titleOf } from '@/lib/painting';
+export function PaintingCard({ painting: p }: { painting: GalleryCard }) {
   return (
     <Link className="art-card" href={`/gallery/${p.id}`}>
       <div className="canvas">
