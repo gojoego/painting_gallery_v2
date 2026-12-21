@@ -3,7 +3,7 @@
 
 import { redirect, unstable_rethrow } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
-import sharp from 'sharp';
+import { processPhoto } from '@/lib/painting-image-processing';
 import { z } from 'zod';
 import { getAuth } from '@/lib/auth/server';
 import { requireArtist } from '@/lib/db';
@@ -12,7 +12,6 @@ import {
   deletePaintingPhoto,
 } from '@/lib/storage';
 import { pathsOf, planPhotos, type PhotoRow } from '@/lib/photos';
-import { maxPhotoBytes, photoSizeError } from '@/lib/painting-upload';
 import { paintingSchema, canPublish, type Painting } from '@/lib/painting';
 
 export type ActionState = {
@@ -25,10 +24,6 @@ type PaintingResult = ActionState & { saved?: Painting };
 type Database = Awaited<ReturnType<typeof requireArtist>>;
 
 type PaintingValues = z.infer<typeof paintingSchema>;
-
-type ProcessedPhoto =
-  | { ok: true; bytes: Buffer | null }
-  | { ok: false; error: string };
 
 export async function signIn(
   _: ActionState,
@@ -87,61 +82,6 @@ export async function createDraft() {
   redirect(`/admin/paintings/${data.id}`);
 }
 
-async function processPhoto(
-  file: FormDataEntryValue | null
-): Promise<ProcessedPhoto> {
-  if (!(file instanceof File) || file.size === 0) {
-    return { ok: true, bytes: null };
-  }
-
-  if (file.size > maxPhotoBytes) {
-    return { ok: false, error: photoSizeError };
-  }
-
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-    return { ok: false, error: 'Use a JPEG, PNG, or WebP photo.' };
-  }
-
-  const input = Buffer.from(await file.arrayBuffer());
-
-  const image = sharp(input, {
-    limitInputPixels: 40000000,
-    animated: false,
-  });
-
-  const meta = await image.metadata();
-
-  if (
-    !['jpeg', 'png', 'webp'].includes(meta.format || '') ||
-    (meta.pages || 1) > 1
-  ) {
-    return {
-      ok: false,
-      error: 'Use a single JPEG, PNG, or WebP image.',
-    };
-  }
-
-  const bytes = await image
-    .rotate()
-    .resize({
-      width: 2400,
-      height: 2400,
-      fit: 'inside',
-      withoutEnlargement: true,
-    })
-    .webp({ quality: 88 })
-    .toBuffer();
-
-  if (bytes.length > maxPhotoBytes) {
-    return {
-      ok: false,
-      error: 'This photo is too large after processing. Choose a smaller image.',
-    };
-  }
-
-  return { ok: true, bytes };
-}
-
 async function removePhoto(path: string | null): Promise<void> {
   if (!path) return;
 
@@ -180,6 +120,21 @@ async function reconcilePhoto(
 }
 
 
+function submittedPhotos(snapshot: PhotoRow, form: FormData, uploaded: string | null) {
+  const retained = form.getAll('photoId');
+  const discarded = form.getAll('removedId');
+  if (retained.length + discarded.length !== snapshot.photo_ids.length ||
+      snapshot.photo_ids.some(id => !retained.includes(id) && !discarded.includes(id))) {
+    return 'Photo list changed. Reload before saving.';
+  }
+  const order = z.array(z.uuid()).max(6).safeParse(retained);
+  const target = form.get('target') ?? 'add';
+  const plan = order.success && typeof target === 'string'
+    ? planPhotos(snapshot, order.data, target, uploaded) : null;
+  if (!plan) return 'Invalid photo selection. Check the order and six-photo limit.';
+  return plan;
+}
+
 async function persistPainting(
   db: Database,
   id: string,
@@ -187,33 +142,15 @@ async function persistPainting(
   snapshot: PhotoRow & { revision: string },
   form: FormData,
 ): Promise<string | Painting> {
-  let photo: ProcessedPhoto;
-
-  try {
-    if (form.getAll('photo').length > 1) return 'Choose one photo per save.';
-    photo = await processPhoto(form.get('photo'));
-  } catch (error) {
-    unstable_rethrow(error);
-    return 'Unable to process the photo. Choose a valid image and try again.';
-  }
-
+  const photo = await processPhoto(form);
   if (!photo.ok) return photo.error;
 
   const uploaded = photo.bytes
     ? `${id}/${crypto.randomUUID()}.webp`
     : null;
 
-  const order = z.array(z.uuid()).max(6).safeParse(form.getAll('photoId'));
-  const retained = form.getAll('photoId');
-  const discarded = form.getAll('removedId');
-  if (retained.length + discarded.length !== snapshot.photo_ids.length ||
-      snapshot.photo_ids.some(id => !retained.includes(id) && !discarded.includes(id))) {
-    return 'Photo list changed. Reload before saving.';
-  }
-  const target = form.get('target') ?? 'add';
-  const plan = order.success && typeof target === 'string'
-    ? planPhotos(snapshot, order.data, target, uploaded) : null;
-  if (!plan) return 'Invalid photo selection. Check the order and six-photo limit.';
+  const plan = submittedPhotos(snapshot, form, uploaded);
+  if (typeof plan === 'string') return plan;
   const { next, removed } = plan;
   const photoPath = next[0] ?? null;
   const collection = form.get('collection_id') || null;
