@@ -5,6 +5,7 @@ import { redirect, unstable_rethrow } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { processPhoto } from '@/lib/painting-image-processing';
 import { z } from 'zod';
+import { editorFields, editorPainting } from './editor-painting';
 import { getAuth } from '@/lib/auth/server';
 import { requireArtist } from '@/lib/db';
 import {
@@ -189,7 +190,7 @@ async function persistPainting(
       })
       .eq('id', id)
       .eq('revision', snapshot.revision)
-      .select('id,title,medium,description,width,height,depth,price_cents,availability,visibility,featured,collection_id,revision,photo_ids')
+      .select(editorFields)
       .single();
 
     if (error || data?.id !== id || !data.revision || !Array.isArray(data.photo_ids)) {
@@ -203,7 +204,7 @@ async function persistPainting(
 
       return 'Unable to save the painting. Please try again.';
     }
-    saved = data;
+    saved = editorPainting(data);
   } catch (error) {
     unstable_rethrow(error);
     await reconcilePhoto(db, id, uploaded, removed);

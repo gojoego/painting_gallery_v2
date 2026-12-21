@@ -15,15 +15,16 @@ export async function generateMetadata() {
 }
 export default async function Admin({ searchParams }: { searchParams: Promise<{ deleted?: string; cleanup?: string }> }) {
   const db = await requireArtist();
-  const { data, error } = await db.from('paintings')
-    .select('id,title,medium,visibility,availability,price_cents,created_at,photo_path,featured,collection_id')
-    .order('created_at', { ascending: false }).order('id', { ascending: true });
+  const [{ data, error }, collections, receipts] = await Promise.all([
+    db.from('paintings')
+      .select('id,title,medium,visibility,availability,price_cents,created_at,photo_path,featured,collection_id')
+      .order('created_at', { ascending: false }).order('id', { ascending: true }),
+    db.from('collections').select('id,name').order('name'),
+    db.from('painting_lifecycle').select('painting_id,deleted_revision,pending_photos')
+      .neq('pending_photos', '{}').order('painting_id'),
+  ]);
   if (error) throw new Error('Unable to load paintings. Please try again.');
-
-  const collections = await db.from('collections').select('id,name').order('name');
   if (collections.error) throw new Error('Unable to load collections.');
-  const receipts = await db.from('painting_lifecycle').select('painting_id,deleted_revision,pending_photos')
-    .neq('pending_photos', '{}').order('painting_id');
   const { deleted, cleanup } = await searchParams;
   const paintings = data ?? [];
   const summary = [

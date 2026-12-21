@@ -42,7 +42,7 @@ test('painting saves authorize, validate and reconcile replacement photos', asyn
           if (mode === 'unknown') throw new Error('timeout');
           stored = update.photo_path ?? stored;
           if (mode === 'lost') throw new Error('lost response');
-          return { data: { id, revision: crypto.randomUUID(), photo_ids: [imageId] } };
+          return { data: { id, revision: crypto.randomUUID(), photo_ids: [imageId], photo_path: stored, secondary_paths: [] } };
         },
       };
     },
@@ -127,7 +127,11 @@ test('painting saves authorize, validate and reconcile replacement photos', asyn
   const size = (await new Response(body).arrayBuffer()).byteLength;
   const limit = config.experimental?.serverActions?.bodySizeLimit;
   assert.ok(typeof limit === 'number' && size > maxPhotoBytes && size <= limit && limit <= 4_500_000);
-  assert.match((await save()).success!, /published/);
+  const result = await save();
+  assert.match(result.success!, /published/);
+  assert.ok(result.saved);
+  assert.deepEqual(result.saved.photo_ids, [imageId]);
+  assert.ok(!('photo_path' in result.saved) && !('secondary_paths' in result.saved));
   assert.equal((await sharp(bytes).metadata()).format, 'webp');
   assert.deepEqual(events.splice(0), ['upload', 'update', 'refresh']);
   form.set('photoId', imageId);

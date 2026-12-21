@@ -1,3 +1,4 @@
+import { editorFields, editorPainting } from '../../editor-painting';
 import { DeleteButton } from './delete-button';
 import { Inactivity } from '../../inactivity';
 import { adminMetadata } from '@/lib/page-metadata';
@@ -15,12 +16,13 @@ export default async function Edit({ params }: Readonly<{ params: Promise<{ id: 
   const db = await requireArtist();
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
-  const { data, error } = await db.from('paintings').select('*').eq('id', id).single();
+  const [{ data, error }, collections] = await Promise.all([
+    db.from('paintings').select(editorFields).eq('id', id).single(),
+    db.from('collections').select('id,name').order('name'),
+  ]);
   if (error || !data) notFound();
-  const collections = await db.from('collections').select('id,name').order('name');
   if (collections.error) throw new Error('Unable to load collections.');
-  // Only opaque image IDs leave the server.
-  const painting = { ...data, photo_path: null, secondary_paths: undefined };
+  const painting = editorPainting(data);
   return (
     <section className="page-section editor">
       <Inactivity />
