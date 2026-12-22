@@ -184,15 +184,25 @@ Apply these principles pragmatically rather than dogmatically.
   where beneficial.
 - Keep server actions focused on coordinating application operations.
 - Extract complex domain logic into cohesive modules where appropriate.
+- Organize shared library modules by domain and responsibility.
+- Keep domain-specific validation, types, and business logic together.
+- Introduce new directories only when they improve cohesion and
+  discoverability.
+- Keep directory nesting shallow and meaningful.
+- Avoid generic dumping-ground directories such as helpers or services.
+- Avoid speculative service layers, repository classes, generic managers,
+  and unnecessary architectural boundaries.
+- Avoid unnecessary barrel exports and circular dependencies.
 - Keep client components as small as practical.
 - Prefer Server Components when client-side interactivity is unnecessary.
 - Reuse existing shared UI components.
+- Preserve explicit server-only and client-safe module boundaries.
 - Perform privileged operations in server-side code.
-- Avoid speculative service layers, repository classes, generic managers,
-  and unnecessary architectural boundaries.
 - Preserve authentication, authorization, and database security.
 - Preserve transactional guarantees, concurrency protection, operation
   ordering, and recovery behavior.
+- Update imports, tests, scripts, and architecture documentation when
+  moving modules.
 
 ### Data access and performance
 
