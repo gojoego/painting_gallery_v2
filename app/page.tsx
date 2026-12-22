@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { homepagePaintings } from '@/lib/gallery/gallery';
 import { PaintingCard } from '@/components/painting-card';
 import { titleOf } from '@/lib/paintings/painting';
-import { publicProfile } from '@/lib/artist-profile';
+import { publicProfile } from '@/lib/profile/artist-profile';
 export default async function HomePage() {
   const { brand: artistName, name } = await publicProfile();
   const paintings = await homepagePaintings();

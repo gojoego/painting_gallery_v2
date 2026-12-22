@@ -1,4 +1,4 @@
-import { adminMetadata } from '@/lib/page-metadata';
+import { adminMetadata } from '@/lib/metadata/page-metadata';
 import { ArtworkView } from './artwork-view';
 import Image from 'next/image';
 import Link from 'next/link';

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { pageMetadata } from '@/lib/page-metadata';
+import { pageMetadata } from '@/lib/metadata/page-metadata';
 import { publishedPaintings } from '@/lib/gallery/gallery';
 import { PaintingCard } from '@/components/painting-card';
 import { pickup, type Collection } from '@/lib/paintings/painting';

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { requireArtist } from '@/lib/db';
-import { adminMetadata } from '@/lib/page-metadata';
+import { adminMetadata } from '@/lib/metadata/page-metadata';
 import { Inactivity } from '../inactivity';
 import { OrderForm } from './order-form';
 

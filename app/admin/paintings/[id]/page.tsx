@@ -1,6 +1,6 @@
 import { editorFields, editorPainting } from '../../editor-painting';
 import { Inactivity } from '../../inactivity';
-import { adminMetadata } from '@/lib/page-metadata';
+import { adminMetadata } from '@/lib/metadata/page-metadata';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';

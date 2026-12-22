@@ -1,6 +1,6 @@
-import { pageMetadata } from '@/lib/page-metadata';
+import { pageMetadata } from '@/lib/metadata/page-metadata';
 import { pickup } from '@/lib/paintings/painting';
-import { publicProfile } from '@/lib/artist-profile';
+import { publicProfile } from '@/lib/profile/artist-profile';
 import { Biography } from './biography';
 
 export async function generateMetadata() {

@@ -17,7 +17,7 @@ const bundle = await build({
     setup(builder) {
       const mocks = {
         '@/lib/db': 'export const requireArtist = () => window.artist()',
-        '@/lib/page-metadata': 'export const pageMetadata = () => ({}), adminMetadata = () => ({})',
+        '@/lib/metadata/page-metadata': 'export const pageMetadata = () => ({}), adminMetadata = () => ({})',
         './delete-painting': 'export const retryCleanup = () => {}',
         '../../delete-painting': 'export const deletePainting = (...args) => window.removePainting(...args)',
         '@/lib/gallery/gallery': 'export const publishedPaintings = async () => window.publicWorks',

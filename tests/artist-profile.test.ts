@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { validateDisplayName } from '../lib/display-name';
+import { validateDisplayName } from '../lib/profile/display-name';
 
 test('normalizes whitespace and preserves punctuation and Unicode', () => {
   assert.equal(validateDisplayName("  Zoë\t\n O’Neil ").value, "Zoë O’Neil");
@@ -14,7 +14,7 @@ test('rejects missing, blank, non-text and overlong names', () => {
   }
 });
 
-import { validateBiography } from '../lib/biography';
+import { validateBiography } from '../lib/profile/biography';
 
 test('biography preserves paragraphs, literal markup and Unicode code points', () => {
   assert.equal(validateBiography('  First\r\n\r\n<art> & 🎨\rEnd  ').value, 'First\n\n<art> & 🎨\nEnd');

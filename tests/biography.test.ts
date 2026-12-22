@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Biography } from '../app/about/biography';
-import { profilePresentation } from '../lib/profile-presentation';
+import { profilePresentation } from '../lib/profile/profile-presentation';
 
 const render = (text: string) => renderToStaticMarkup(createElement(Biography, { text }));
 

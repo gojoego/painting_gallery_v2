@@ -2,8 +2,8 @@
 
 import { revalidatePath } from 'next/cache';
 import { unstable_rethrow } from 'next/navigation';
-import { updateArtistProfile } from '@/lib/artist-profile';
-import type { SaveState as State } from '@/lib/profile-save';
+import { updateArtistProfile } from '@/lib/profile/artist-profile';
+import type { SaveState as State } from '@/lib/profile/profile-save';
 
 export async function saveProfile(_: State, form: FormData): Promise<State> {
   const input = form.get('display_name');

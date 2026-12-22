@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { profilePresentation } from '../lib/profile-presentation';
+import { profilePresentation } from '../lib/profile/profile-presentation';
 
 test('missing profiles and failed reads omit attribution but keep gallery branding', async () => {
   for (const read of [

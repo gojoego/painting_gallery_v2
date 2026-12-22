@@ -1,5 +1,5 @@
-import { pageTitle } from '@/lib/page-title';
-import { publicProfile } from '@/lib/artist-profile';
+import { pageTitle } from '@/lib/metadata/page-title';
+import { publicProfile } from '@/lib/profile/artist-profile';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { pickup } from '@/lib/paintings/painting';
