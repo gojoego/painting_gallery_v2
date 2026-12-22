@@ -12,7 +12,23 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 50));
 const root = createRoot(document.querySelector('div'));
 let painting = { id: 'test', revision: 'original', medium: 'Old', depth: 1, availability: 'available', price_cents: null };
 let mount = 0;
-const render = () => root.render(<PaintingForm key={mount} painting={painting} />);
+// Observe the incoming revision independently of the editor's retained baseline.
+const render = () => root.render(<>
+  <span hidden data-rendered-revision={painting.revision} />
+  <PaintingForm key={mount} painting={painting} />
+</>);
+
+async function mountEditor(previous) {
+  mount++;
+  render();
+  const editor = () => document.querySelector('input[name=revision]')?.form;
+  await waitFor(() => {
+    const current = editor();
+    return current && current !== previous;
+  }, 'fresh painting editor did not mount');
+  return editor();
+}
+
 let accessUnavailable = false;
 let writes = 0;
 let submissions = 0;
@@ -54,7 +70,8 @@ async function checkProfile() {
     saved, error: saved ? undefined : 'Save failed',
   });
   root.render(<><ProfileForm name="Studio" biography="" version="test" /><PasswordForm /></>);
-  await tick();
+  await waitFor(() => document.querySelector('input[name=display_name]') &&
+    document.querySelector('input[name=currentPassword]'), 'profile forms did not mount');
   const [profile, security] = document.forms;
   const name = profile.elements.namedItem('display_name');
   const bio = profile.elements.namedItem('biography');
@@ -99,9 +116,7 @@ async function checkProfile() {
 }
 
 async function run() {
-  render();
-  await tick();
-  let form = document.querySelector('form');
+  let form = await mountEditor();
   const field = name => form.elements.namedItem(name);
   await edit(field('title'), 'New title');
   check(guarded() && form.textContent.includes('Unsaved changes'), 'painting dirty');
@@ -178,10 +193,7 @@ async function run() {
   }
   // Open an existing painting as a fresh editor, carrying the fixture inputs.
   painting = { ...painting, photo_ids: ['old'] };
-  mount++;
-  render();
-  await tick();
-  form = document.querySelector('form');
+  form = await mountEditor(form);
   for (const [name, value] of Object.entries(input)) field(name).value = value;
   field('availability').dispatchEvent(new Event('change', { bubbles: true }));
   const mobile = Number(new URLSearchParams(location.search).get('width')) < 800;
@@ -319,8 +331,9 @@ async function run() {
   const baseline = painting;
   painting = { ...painting, revision: 'concurrent', title: 'Other edit', photo_ids: ['other'] };
   render();
-  await tick();
-  check(field('title').value === input.title && field('revision').value === 'original' &&
+  await waitFor(() => document.querySelector('[data-rendered-revision="concurrent"]'),
+    'concurrent painting revision did not commit');
+  check(form.isConnected && field('title').value === input.title && field('revision').value === 'original' &&
     saved().src.endsWith('?photo=old') && preview().src === url, 'revalidation mixed the editing baseline');
   let deleteRevision;
   window.confirmDeletion = async (_, revision) => {
@@ -367,10 +380,7 @@ async function run() {
   await tick();
   check(!guarded(), 'image cancellation restored saved state');
   painting = { ...painting, photo_ids: ['first', 'second', 'third'] };
-  mount++;
-  render();
-  await tick();
-  form = document.querySelector('form');
+  form = await mountEditor(form);
   const ids = () => new FormData(form).getAll('photoId').join();
   button('Make primary').click();
   await tick();
