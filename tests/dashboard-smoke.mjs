@@ -1,10 +1,9 @@
 // Run from the project root with CHROME set to a Chromium executable.
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { runSmokeBrowser } from './smoke-browser.mjs';
+import { runSmokeBrowser, withSmokeDirectory } from './smoke-browser.mjs';
 import postcss from 'postcss';
 import tailwind from '@tailwindcss/postcss';
 import sharp from 'sharp';
@@ -54,10 +53,7 @@ const server = createServer((request, response) => {
   response.setHeader('Content-Type', type);
   response.end(body);
 });
-const dir = mkdtempSync(join(tmpdir(), 'dashboard-'));
-try {
+await withSmokeDirectory('dashboard-', async dir => {
   await runSmokeBrowser(server, ['--user-data-dir=' + dir]);
   console.log('Passed dashboard authorization, layout and preference checks');
-} finally {
-  rmSync(dir, { recursive: true, force: true });
-}
+});
