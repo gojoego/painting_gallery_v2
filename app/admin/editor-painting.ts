@@ -1,4 +1,4 @@
-import type { EditablePainting } from '@/lib/painting';
+import type { EditablePainting } from '@/lib/paintings/painting';
 
 export const editorFields =
   'id,title,medium,description,width,height,depth,price_cents,availability,visibility,featured,collection_id,revision,photo_ids';

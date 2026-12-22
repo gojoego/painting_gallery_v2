@@ -1,8 +1,8 @@
 import { Inactivity } from '../inactivity';
-import { adminMetadata } from '@/lib/page-metadata';
+import { adminMetadata } from '@/lib/metadata/page-metadata';
 import Link from 'next/link';
 import { requireArtist } from '@/lib/db';
-import { artistProfile } from '@/lib/artist-profile';
+import { artistProfile } from '@/lib/profile/artist-profile';
 import { PasswordForm } from './password-form';
 import { ProfileForm } from './profile-form';
 

@@ -1,4 +1,4 @@
-import { publicProfile } from './artist-profile';
+import { publicProfile } from '../profile/artist-profile';
 import { pageTitle } from './page-title';
 
 export async function pageMetadata(page: string) {

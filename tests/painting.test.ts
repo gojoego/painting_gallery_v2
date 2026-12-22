@@ -7,7 +7,7 @@ import {
   dimensions,
   priceOf,
   type Painting,
-} from '../lib/painting';
+} from '../lib/paintings/painting';
 const empty = {
   title: '',
   medium: '',

@@ -1,7 +1,7 @@
 import 'server-only';
 import sharp from 'sharp';
 import { unstable_rethrow } from 'next/navigation';
-import { formats, maxPhotoEdge, pixelLimit, maxPhotoBytes, photoSizeError } from '@/lib/painting-upload';
+import { formats, maxPhotoEdge, pixelLimit, maxPhotoBytes, photoSizeError } from '@/lib/paintings/painting-upload';
 
 type ProcessedPhoto =
   | { ok: true; bytes: Buffer | null }

@@ -2,7 +2,7 @@ import 'server-only';
 import { profilePresentation } from './profile-presentation';
 import { cache } from 'react';
 import { connection } from 'next/server';
-import { publicDb, requireArtist } from './db';
+import { publicDb, requireArtist } from '../db';
 import { saveVersion, type ProfileRow } from './profile-save';
 
 export const artistProfile = cache(async (): Promise<ProfileRow> => {

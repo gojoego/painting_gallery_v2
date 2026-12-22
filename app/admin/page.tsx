@@ -1,10 +1,10 @@
-import { adminMetadata } from '@/lib/page-metadata';
+import { adminMetadata } from '@/lib/metadata/page-metadata';
 import { ArtworkView } from './artwork-view';
 import Image from 'next/image';
 import Link from 'next/link';
 import { requireArtist } from '@/lib/db';
-import { titleOf } from '@/lib/painting';
-import type { Artwork } from '@/lib/artwork-dashboard';
+import { titleOf } from '@/lib/paintings/painting';
+import type { Artwork } from '@/lib/paintings/artwork-dashboard';
 import { Inactivity } from './inactivity';
 import { retryCleanup } from './delete-painting';
 import { createDraft } from './actions';

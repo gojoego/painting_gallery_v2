@@ -380,7 +380,23 @@ in another tab before reloading. A reload discards unsaved changes.
 
 ### Application boundaries
 
-- `lib/gallery.ts` filters for published works and requests public collection
+Import the module that owns the behavior directly. A domain directory can
+contain both client-safe code and server-only integrations.
+
+| Directory | Responsibilities |
+| --- | --- |
+| `lib/auth/` | Neon Auth initialization on the server and password rules |
+| `lib/paintings/` | Painting validation and display, dashboard filtering, photo planning, upload limits and image processing |
+| `lib/gallery/` | Published artwork queries and homepage selection |
+| `lib/profile/` | Profile reads and versioned saves, display name and biography validation, public presentation |
+| `lib/metadata/` | Page title formatting and profile-aware metadata |
+
+Shared database and private object storage access stay in the server-only
+`lib/db.ts` and `lib/storage.ts` modules. The UI class-name helper stays in
+`lib/utils.ts`. Use type-only imports when the browser needs a server module's
+types without its implementation.
+
+- `lib/gallery/gallery.ts` filters for published works and requests public collection
   fields through the foreign key. The homepage ranks featured paintings first
   and retrieves three candidates. Detail and metadata reuse a single request-
   scoped lookup. The image route independently checks the current attachment.
@@ -389,9 +405,9 @@ in another tab before reloading. A reload discards unsaved changes.
   database policies still enforce access. The editing revision, saved values,
   photo IDs and deletion confirmation advance together on a confirmed save
   or a fresh editor load. An unrelated refresh must not replace this snapshot.
-- `lib/painting-upload.ts` defines shared image limits. Browser preparation
+- `lib/paintings/painting-upload.ts` defines shared image limits. Browser preparation
   provides early feedback. The server independently validates and encodes in
-  `lib/painting-image-processing.ts`. The painting action coordinates storage,
+  `lib/paintings/painting-image-processing.ts`. The painting action coordinates storage,
   revision-checked writes and reconciliation. Keep these operations ordered.
 
 ### Storage and concurrent edits
@@ -474,8 +490,10 @@ fallback=$(bash scripts/prepare-gallery-rollback.sh) && (
 ```
 
 The script exports the pinned previous application into a new temporary
-directory and includes the current artwork route, photo resolver and regression
-test. Record the tested artifact for each host. Keep the migrated database.
+directory and copies the current artwork route, `lib/paintings/photos.ts`
+and the image identity regression test. Keep the resolver self-contained or
+include any new runtime dependencies in the rollback script. Record the
+tested artifact for each host. Keep the migrated database.
 Do not restore an unpatched legacy deployment, including via DNS or traffic
 switching. It ignores photo selectors and returns the wrong canvas. With the
 compatible build verify a previously open page's secondary URL returns that

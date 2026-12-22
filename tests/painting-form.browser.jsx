@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { ProfileForm } from '../app/admin/profile/profile-form';
 import { PasswordForm } from '../app/admin/profile/password-form';
 import { PaintingForm } from '../app/admin/paintings/[id]/painting-form';
-import { paintingSchema, canPublish } from '../lib/painting';
+import { paintingSchema, canPublish } from '../lib/paintings/painting';
 
 function check(value, message) {
   if (!value) throw new Error(message);

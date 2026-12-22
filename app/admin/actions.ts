@@ -3,7 +3,7 @@
 
 import { redirect, unstable_rethrow } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
-import { processPhoto } from '@/lib/painting-image-processing';
+import { processPhoto } from '@/lib/paintings/painting-image-processing';
 import { z } from 'zod';
 import { editorFields, editorPainting } from './editor-painting';
 import { getAuth } from '@/lib/auth/server';
@@ -12,8 +12,8 @@ import {
   uploadPaintingPhoto,
   deletePaintingPhoto,
 } from '@/lib/storage';
-import { maxPhotos, pathsOf, planPhotos, type PhotoRow } from '@/lib/photos';
-import { paintingSchema, canPublish, type EditablePainting } from '@/lib/painting';
+import { maxPhotos, pathsOf, planPhotos, type PhotoRow } from '@/lib/paintings/photos';
+import { paintingSchema, canPublish, type EditablePainting } from '@/lib/paintings/painting';
 
 export type ActionState = {
   error?: string;

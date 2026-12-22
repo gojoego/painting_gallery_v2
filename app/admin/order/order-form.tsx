@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import { useActionState, useRef, useState } from 'react';
-import { titleOf } from '@/lib/painting';
+import { titleOf } from '@/lib/paintings/painting';
 import { Button } from '@/components/ui/button';
 import { UnsavedChanges } from '../unsaved-changes';
 import { saveOrder } from './actions';

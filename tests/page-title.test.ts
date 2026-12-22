@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { pageTitle } from '../lib/page-title';
+import { pageTitle } from '../lib/metadata/page-title';
 
 test('absolute titles preserve literal artist and artwork text', () => {
   for (const text of ['%s', '$&', "Painter’s 'Studio'!", '春 🎨', '<Art> & "Light"', '$1 %s']) {

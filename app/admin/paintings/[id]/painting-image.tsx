@@ -1,10 +1,10 @@
 /* eslint-disable @next/next/no-img-element */
 import { type DragEvent, useEffect, useRef, useState } from 'react';
-import { maxPhotos } from '@/lib/photos';
-import { formats, maxPhotoBytes, photoSizeError, photoSizeLimit } from '@/lib/painting-upload';
-import { preparePhoto, PhotoError, originalLimit } from '@/lib/prepare-painting-photo';
+import { maxPhotos } from '@/lib/paintings/photos';
+import { formats, maxPhotoBytes, photoSizeError, photoSizeLimit } from '@/lib/paintings/painting-upload';
+import { preparePhoto, PhotoError, originalLimit } from '@/lib/paintings/prepare-painting-photo';
 import { Button } from '@/components/ui/button';
-import { type EditablePainting, titleOf } from '@/lib/painting';
+import { type EditablePainting, titleOf } from '@/lib/paintings/painting';
 
 export function photoError(file: File, original = false) {
   if (!file.size) return 'Choose a non-empty image.';

@@ -1,9 +1,9 @@
 import 'server-only';
 import { connection } from 'next/server';
 import { z } from 'zod';
-import { publicDb } from './db';
+import { publicDb } from '../db';
 import { homepageSelection } from './featured';
-import type { Collection, Painting } from './painting';
+import type { Collection, Painting } from '../paintings/painting';
 
 export type GalleryCard = Pick<Painting,
   'id' | 'title' | 'medium' | 'width' | 'height' | 'depth' | 'price_cents' | 'availability' | 'visibility'

@@ -1,10 +1,10 @@
-import { pageMetadata } from '@/lib/page-metadata';
+import { pageMetadata } from '@/lib/metadata/page-metadata';
 import { Photos } from './photos';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { publishedPaintingById } from '@/lib/gallery';
-import { dimensions, priceOf, titleOf, pickup } from '@/lib/painting';
-import { publicProfile } from '@/lib/artist-profile';
+import { publishedPaintingById } from '@/lib/gallery/gallery';
+import { dimensions, priceOf, titleOf, pickup } from '@/lib/paintings/painting';
+import { publicProfile } from '@/lib/profile/artist-profile';
 import { cache } from 'react';
 
 type Props = { params: Promise<{ id: string }> };

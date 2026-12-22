@@ -3,7 +3,7 @@
 import { useActionState, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { biographyLimit } from '@/lib/biography';
+import { biographyLimit } from '@/lib/profile/biography';
 import { profileFeedback, type Draft } from './feedback';
 import { UnsavedChanges } from '../unsaved-changes';
 import { saveProfile } from './actions';

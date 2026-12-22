@@ -1,7 +1,7 @@
-import type { GalleryCard } from '@/lib/gallery';
+import type { GalleryCard } from '@/lib/gallery/gallery';
 /* eslint-disable @next/next/no-img-element */
 import Link from 'next/link';
-import { dimensions, priceOf, titleOf } from '@/lib/painting';
+import { dimensions, priceOf, titleOf } from '@/lib/paintings/painting';
 export function PaintingCard({ painting: p, loading = 'eager' }: {
   painting: GalleryCard;
   loading?: 'eager' | 'lazy';

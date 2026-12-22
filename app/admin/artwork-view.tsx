@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore, useState, type ReactNode } from 'react';
 import { Input } from '@/components/ui/input';
-import { initialFilters, matchingArtworks, type Artwork } from '@/lib/artwork-dashboard';
+import { initialFilters, matchingArtworks, type Artwork } from '@/lib/paintings/artwork-dashboard';
 import { Button } from '@/components/ui/button';
 
 type View = 'grid' | 'list';

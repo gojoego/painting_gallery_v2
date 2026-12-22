@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { saveVersion } from '../lib/profile-save';
+import { saveVersion } from '../lib/profile/profile-save';
 
 const first = '2026-01-01T00:00:00.000001+00:00';
 const second = '2026-01-01T00:00:00.000002+00:00';

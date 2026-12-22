@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { adminMetadata } from '@/lib/page-metadata';
+import { adminMetadata } from '@/lib/metadata/page-metadata';
 
 import { LoginForm } from './login-form';
 

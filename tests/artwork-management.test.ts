@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { createRequire, Module } from 'node:module';
 import { beforeEach, describe, test } from 'node:test';
 import { redirect } from 'next/navigation';
-import { planPhotos } from '../lib/photos';
-import { homepageSelection } from '../lib/featured';
-import type { Painting } from '../lib/painting';
+import { planPhotos } from '../lib/paintings/photos';
+import { homepageSelection } from '../lib/gallery/featured';
+import type { Painting } from '../lib/paintings/painting';
 
 const load = createRequire(import.meta.url);
 function stub(name: string, exports: object) {

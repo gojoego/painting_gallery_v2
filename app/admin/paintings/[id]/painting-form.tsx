@@ -4,7 +4,7 @@ import { PaintingImage, photoError, type PhotoSelection } from './painting-image
 import { useActionState, useState } from 'react';
 import { savePainting, type ActionState } from '../../actions';
 import { DeleteButton } from './delete-button';
-import { titleOf, type EditablePainting } from '@/lib/painting';
+import { titleOf, type EditablePainting } from '@/lib/paintings/painting';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 

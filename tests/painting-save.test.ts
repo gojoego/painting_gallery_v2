@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { createRequire, Module } from 'node:module';
 import sharp from 'sharp';
 import config from '../next.config';
-import { maxPhotoBytes, photoSizeError } from '../lib/painting-upload';
+import { maxPhotoBytes, photoSizeError } from '../lib/paintings/painting-upload';
 
 // This test file runs in its own Node test process. Substitute only external
 // boundaries so the real server action, schema and Sharp processing run.

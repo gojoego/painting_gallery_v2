@@ -51,13 +51,16 @@ before making changes.
 The public gallery and protected artist portal are part of the same
 Next.js application.
 
-Existing backend integrations:
+### Library responsibilities and application integrations
 
-- `lib/auth/server.ts`: Neon Auth initialization.
-- `lib/db.ts`: public, authenticated, and artist-authorized database access.
-- `lib/storage.ts`: server-side object storage operations.
-- `lib/gallery.ts`: published painting queries.
-- `lib/painting.ts`: painting validation and display helpers.
+- `lib/auth/` contains server-only Neon Auth initialization and shared password rules.
+- `lib/paintings/` owns painting validation, dashboard filtering, photo planning,
+  upload limits, browser preparation and server-only Sharp processing.
+- `lib/gallery/` owns published artwork queries and featured selection.
+- `lib/profile/` owns shared profile persistence, validation and presentation.
+- `lib/metadata/` owns page titles and server-generated metadata.
+- `lib/db.ts` and `lib/storage.ts` are shared server-only integrations.
+  `lib/utils.ts` combines UI class names.
 - `app/admin/actions.ts`: authorized artist mutations.
 - `app/artwork/[id]/route.ts`: authorized image retrieval.
 - `neon/migrations/`: version-controlled database schema.
@@ -181,15 +184,25 @@ Apply these principles pragmatically rather than dogmatically.
   where beneficial.
 - Keep server actions focused on coordinating application operations.
 - Extract complex domain logic into cohesive modules where appropriate.
+- Organize shared library modules by domain and responsibility.
+- Keep domain-specific validation, types, and business logic together.
+- Introduce new directories only when they improve cohesion and
+  discoverability.
+- Keep directory nesting shallow and meaningful.
+- Avoid generic dumping-ground directories such as helpers or services.
+- Avoid speculative service layers, repository classes, generic managers,
+  and unnecessary architectural boundaries.
+- Avoid unnecessary barrel exports and circular dependencies.
 - Keep client components as small as practical.
 - Prefer Server Components when client-side interactivity is unnecessary.
 - Reuse existing shared UI components.
+- Preserve explicit server-only and client-safe module boundaries.
 - Perform privileged operations in server-side code.
-- Avoid speculative service layers, repository classes, generic managers,
-  and unnecessary architectural boundaries.
 - Preserve authentication, authorization, and database security.
 - Preserve transactional guarantees, concurrency protection, operation
   ordering, and recovery behavior.
+- Update imports, tests, scripts, and architecture documentation when
+  moving modules.
 
 ### Data access and performance
 
