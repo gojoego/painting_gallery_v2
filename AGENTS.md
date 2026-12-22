@@ -51,13 +51,16 @@ before making changes.
 The public gallery and protected artist portal are part of the same
 Next.js application.
 
-Existing backend integrations:
+### Library responsibilities and application integrations
 
-- `lib/auth/server.ts`: Neon Auth initialization.
-- `lib/db.ts`: public, authenticated, and artist-authorized database access.
-- `lib/storage.ts`: server-side object storage operations.
-- `lib/gallery.ts`: published painting queries.
-- `lib/painting.ts`: painting validation and display helpers.
+- `lib/auth/` contains server-only Neon Auth initialization and shared password rules.
+- `lib/paintings/` owns painting validation, dashboard filtering, photo planning,
+  upload limits, browser preparation and server-only Sharp processing.
+- `lib/gallery/` owns published artwork queries and featured selection.
+- `lib/profile/` owns shared profile persistence, validation and presentation.
+- `lib/metadata/` owns page titles and server-generated metadata.
+- `lib/db.ts` and `lib/storage.ts` are shared server-only integrations.
+  `lib/utils.ts` combines UI class names.
 - `app/admin/actions.ts`: authorized artist mutations.
 - `app/artwork/[id]/route.ts`: authorized image retrieval.
 - `neon/migrations/`: version-controlled database schema.
