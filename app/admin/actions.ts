@@ -3,30 +3,28 @@
 
 import { redirect, unstable_rethrow } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
-import sharp from 'sharp';
+import { processPhoto } from '@/lib/painting-image-processing';
 import { z } from 'zod';
+import { editorFields, editorPainting } from './editor-painting';
 import { getAuth } from '@/lib/auth/server';
 import { requireArtist } from '@/lib/db';
 import {
   uploadPaintingPhoto,
   deletePaintingPhoto,
 } from '@/lib/storage';
-import { pathsOf, planPhotos, type PhotoRow } from '@/lib/photos';
-import { maxPhotoBytes, photoSizeError } from '@/lib/painting-upload';
-import { paintingSchema, canPublish } from '@/lib/painting';
+import { maxPhotos, pathsOf, planPhotos, type PhotoRow } from '@/lib/photos';
+import { paintingSchema, canPublish, type EditablePainting } from '@/lib/painting';
 
 export type ActionState = {
   error?: string;
   success?: string;
 };
 
+type PaintingResult = ActionState & { saved?: EditablePainting };
+
 type Database = Awaited<ReturnType<typeof requireArtist>>;
 
 type PaintingValues = z.infer<typeof paintingSchema>;
-
-type ProcessedPhoto =
-  | { ok: true; bytes: Buffer | null }
-  | { ok: false; error: string };
 
 export async function signIn(
   _: ActionState,
@@ -85,61 +83,6 @@ export async function createDraft() {
   redirect(`/admin/paintings/${data.id}`);
 }
 
-async function processPhoto(
-  file: FormDataEntryValue | null
-): Promise<ProcessedPhoto> {
-  if (!(file instanceof File) || file.size === 0) {
-    return { ok: true, bytes: null };
-  }
-
-  if (file.size > maxPhotoBytes) {
-    return { ok: false, error: photoSizeError };
-  }
-
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-    return { ok: false, error: 'Use a JPEG, PNG, or WebP photo.' };
-  }
-
-  const input = Buffer.from(await file.arrayBuffer());
-
-  const image = sharp(input, {
-    limitInputPixels: 40000000,
-    animated: false,
-  });
-
-  const meta = await image.metadata();
-
-  if (
-    !['jpeg', 'png', 'webp'].includes(meta.format || '') ||
-    (meta.pages || 1) > 1
-  ) {
-    return {
-      ok: false,
-      error: 'Use a single JPEG, PNG, or WebP image.',
-    };
-  }
-
-  const bytes = await image
-    .rotate()
-    .resize({
-      width: 2400,
-      height: 2400,
-      fit: 'inside',
-      withoutEnlargement: true,
-    })
-    .webp({ quality: 88 })
-    .toBuffer();
-
-  if (bytes.length > maxPhotoBytes) {
-    return {
-      ok: false,
-      error: 'This photo is too large after processing. Choose a smaller image.',
-    };
-  }
-
-  return { ok: true, bytes };
-}
-
 async function removePhoto(path: string | null): Promise<void> {
   if (!path) return;
 
@@ -178,40 +121,37 @@ async function reconcilePhoto(
 }
 
 
-async function persistPainting(
-  db: Database,
-  id: string,
-  painting: PaintingValues,
-  snapshot: PhotoRow & { revision: string },
-  form: FormData,
-): Promise<string | null> {
-  let photo: ProcessedPhoto;
-
-  try {
-    if (form.getAll('photo').length > 1) return 'Choose one photo per save.';
-    photo = await processPhoto(form.get('photo'));
-  } catch (error) {
-    unstable_rethrow(error);
-    return 'Unable to process the photo. Choose a valid image and try again.';
-  }
-
-  if (!photo.ok) return photo.error;
-
-  const uploaded = photo.bytes
-    ? `${id}/${crypto.randomUUID()}.webp`
-    : null;
-
-  const order = z.array(z.uuid()).max(6).safeParse(form.getAll('photoId'));
+function submittedPhotos(snapshot: PhotoRow, form: FormData, uploaded: string | null) {
   const retained = form.getAll('photoId');
   const discarded = form.getAll('removedId');
   if (retained.length + discarded.length !== snapshot.photo_ids.length ||
       snapshot.photo_ids.some(id => !retained.includes(id) && !discarded.includes(id))) {
     return 'Photo list changed. Reload before saving.';
   }
+  const order = z.array(z.uuid()).max(maxPhotos).safeParse(retained);
   const target = form.get('target') ?? 'add';
   const plan = order.success && typeof target === 'string'
     ? planPhotos(snapshot, order.data, target, uploaded) : null;
   if (!plan) return 'Invalid photo selection. Check the order and six-photo limit.';
+  return plan;
+}
+
+async function persistPainting(
+  db: Database,
+  id: string,
+  painting: PaintingValues,
+  snapshot: PhotoRow & { revision: string },
+  form: FormData,
+): Promise<string | EditablePainting> {
+  const photo = await processPhoto(form);
+  if (!photo.ok) return photo.error;
+
+  const uploaded = photo.bytes
+    ? `${id}/${crypto.randomUUID()}.webp`
+    : null;
+
+  const plan = submittedPhotos(snapshot, form, uploaded);
+  if (typeof plan === 'string') return plan;
   const { next, removed } = plan;
   const photoPath = next[0] ?? null;
   const collection = form.get('collection_id') || null;
@@ -235,6 +175,7 @@ async function persistPainting(
     }
   }
 
+  let saved: EditablePainting;
   try {
     const { data, error } = await db
       .from('paintings')
@@ -249,10 +190,10 @@ async function persistPainting(
       })
       .eq('id', id)
       .eq('revision', snapshot.revision)
-      .select('id')
+      .select(editorFields)
       .single();
 
-    if (error || data?.id !== id) {
+    if (error || data?.id !== id || !data.revision || !Array.isArray(data.photo_ids)) {
       if (error && /^(22|23|42)[0-9A-Z]{3}$/.test(error.code) && error.code !== '23505') {
         // PostgreSQL confirmed a data, constraint,
         // or access violation.
@@ -263,6 +204,7 @@ async function persistPainting(
 
       return 'Unable to save the painting. Please try again.';
     }
+    saved = editorPainting(data);
   } catch (error) {
     unstable_rethrow(error);
     await reconcilePhoto(db, id, uploaded, removed);
@@ -271,7 +213,7 @@ async function persistPainting(
 
   await Promise.all(removed.map(removePhoto));
 
-  return null;
+  return saved;
 }
 
 function getSuccessMessage(
@@ -291,7 +233,7 @@ export async function savePainting(
   id: string,
   _: ActionState,
   form: FormData
-): Promise<ActionState> {
+): Promise<PaintingResult> {
   try {
     return await saveArtistPainting(id, form);
   } catch (error) {
@@ -300,7 +242,7 @@ export async function savePainting(
   }
 }
 
-async function saveArtistPainting(id: string, form: FormData): Promise<ActionState> {
+async function saveArtistPainting(id: string, form: FormData): Promise<PaintingResult> {
   const db = await requireArtist();
 
   if (!z.uuid().safeParse(id).success) {
@@ -335,7 +277,7 @@ async function saveArtistPainting(id: string, form: FormData): Promise<ActionSta
     return { error: 'Unable to load the painting. Please try again.' };
   }
 
-  const error = await persistPainting(
+  const result = await persistPainting(
     db,
     id,
     parsed.data,
@@ -343,13 +285,14 @@ async function saveArtistPainting(id: string, form: FormData): Promise<ActionSta
     form
   );
 
-  if (error) {
-    return { error };
+  if (typeof result === 'string') {
+    return { error: result };
   }
 
   revalidatePath('/', 'layout');
 
   return {
+    saved: result,
     success: getSuccessMessage(parsed.data.visibility),
   };
 }

@@ -26,7 +26,10 @@ test('painting saves authorize, validate and reconcile replacement photos', asyn
       let update: { photo_path?: string } | undefined;
       return {
         select() { return this; },
-        eq() { return this; },
+        eq(column: string, value: string) {
+          if (column === 'revision') assert.equal(value, revision);
+          return this;
+        },
         update(values: typeof update) { update = values; return this; },
         single() {
           if (!update) {
@@ -34,11 +37,12 @@ test('painting saves authorize, validate and reconcile replacement photos', asyn
             return { data: { photo_path: stored, revision, secondary_paths: [], photo_ids: stored ? [imageId] : [] } };
           }
           events.push('update');
+          if (mode === 'stale-write') return { data: null, error: { code: 'PGRST116' } };
           if (mode === 'constraint') return { error: { code: '23514' } };
           if (mode === 'unknown') throw new Error('timeout');
           stored = update.photo_path ?? stored;
           if (mode === 'lost') throw new Error('lost response');
-          return { data: { id } };
+          return { data: { id, revision: crypto.randomUUID(), photo_ids: [imageId], photo_path: stored, secondary_paths: [] } };
         },
       };
     },
@@ -62,6 +66,7 @@ test('painting saves authorize, validate and reconcile replacement photos', asyn
       uploaded = path;
       bytes = content;
       events.push('upload');
+      if (mode === 'upload-failed') throw new Error('offline');
     },
     deletePaintingPhoto(path: string) { events.push('delete ' + path); },
   });
@@ -122,13 +127,28 @@ test('painting saves authorize, validate and reconcile replacement photos', asyn
   const size = (await new Response(body).arrayBuffer()).byteLength;
   const limit = config.experimental?.serverActions?.bodySizeLimit;
   assert.ok(typeof limit === 'number' && size > maxPhotoBytes && size <= limit && limit <= 4_500_000);
-  assert.match((await save()).success!, /published/);
+  const result = await save();
+  assert.match(result.success!, /published/);
+  assert.ok(result.saved);
+  assert.deepEqual(result.saved.photo_ids, [imageId]);
+  assert.ok(!('photo_path' in result.saved) && !('secondary_paths' in result.saved));
   assert.equal((await sharp(bytes).metadata()).format, 'webp');
   assert.deepEqual(events.splice(0), ['upload', 'update', 'refresh']);
   form.set('photoId', imageId);
   form.set('target', imageId);
   const original = stored;
   assert.ok(original);
+  form.set('revision', crypto.randomUUID());
+  assert.match((await save()).error!, /changed/);
+  assert.deepEqual(events, []);
+  form.set('revision', revision);
+  mode = 'upload-failed';
+  assert.match((await save()).error!, /upload failed/);
+  assert.deepEqual(events.splice(0), ['upload']);
+  mode = 'stale-write';
+  assert.ok((await save()).error);
+  assert.deepEqual(events.splice(0), ['upload', 'update']);
+  assert.equal(stored, original);
   mode = 'constraint';
   assert.ok((await save()).error);
   assert.notEqual(uploaded, original);

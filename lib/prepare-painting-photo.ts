@@ -1,7 +1,6 @@
-import { maxPhotoBytes } from './painting-upload';
+import { maxPhotoEdge, pixelLimit, maxPhotoBytes } from './painting-upload';
 
 export const originalLimit = 20 * 1024 ** 2;
-const pixelLimit = 40_000_000;
 export class PhotoError extends Error {}
 const invalid = 'Cannot read this image. Choose a valid JPEG, PNG, or WebP.';
 
@@ -69,7 +68,7 @@ async function prepare(file: File, signal: AbortSignal) {
       signal.throwIfAborted();
       const { width, height } = bitmap;
       checkSize(width, height);
-      const scale = Math.min(1, 2400 / Math.max(width, height));
+      const scale = Math.min(1, maxPhotoEdge / Math.max(width, height));
       canvas.width = Math.max(1, Math.round(width * scale));
       canvas.height = Math.max(1, Math.round(height * scale));
       const context = canvas.getContext('2d', { colorSpace: 'srgb' });

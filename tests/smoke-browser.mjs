@@ -1,6 +1,26 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import fs from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+export async function withSmokeDirectory(prefix, run) {
+  const dir = await fs.mkdtemp(join(tmpdir(), prefix));
+  let passed = false;
+  try {
+    await run(dir);
+    passed = true;
+  } finally {
+    // A Chromium helper can still write profile files after the parent closes.
+    try {
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    } catch (error) {
+      if (passed) throw error;
+      console.error('Smoke directory cleanup also failed:', error);
+    }
+  }
+}
 
 export async function runSmokeBrowser(server, args, path = '/') {
   try {

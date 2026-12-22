@@ -1,8 +1,10 @@
 # Fly.io deployment and recovery
 
 Vercel stays live. Obtain separate approval for provisioning, production
-configuration, deployment and DNS cutover. Leave both Neon migrations,
-the two authorized accounts, private storage and RLS unchanged.
+configuration, deployment and DNS cutover. Hosting changes alone require no database
+changes. Follow the [database-first release sequence](../README.md#database-first-release-and-rollback)
+before a release with schema dependencies. Preserve both authorized accounts,
+private storage and RLS.
 
 ## Capacity
 

@@ -28,9 +28,10 @@ export async function GET(
       .from('paintings')
       .select('photo_path,secondary_paths,photo_ids')
       .eq('id', id)
-      .single();
+      .maybeSingle();
 
-    if (error || !data?.photo_path) {
+    if (error) return new Response(null, { status: 503, headers });
+    if (!data?.photo_path) {
       return new Response(null, { status: 404, headers });
     }
 

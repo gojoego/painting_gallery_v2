@@ -1,3 +1,4 @@
+import { waitFor } from './browser-wait.mjs';
 import { createRoot } from 'react-dom/client';
 import { ProfileForm } from '../app/admin/profile/profile-form';
 import { PasswordForm } from '../app/admin/profile/password-form';
@@ -9,16 +10,34 @@ function check(value, message) {
 }
 const tick = () => new Promise(resolve => setTimeout(resolve, 50));
 const root = createRoot(document.querySelector('div'));
-let painting = { id: 'test', medium: 'Old', depth: 1, availability: 'available', price_cents: null };
-const render = () => root.render(<PaintingForm painting={painting} />);
+let painting = { id: 'test', revision: 'original', medium: 'Old', depth: 1, availability: 'available', price_cents: null };
+let mount = 0;
+// Observe the incoming revision independently of the editor's retained baseline.
+const render = () => root.render(<>
+  <span hidden data-rendered-revision={painting.revision} />
+  <PaintingForm key={mount} painting={painting} />
+</>);
+
+async function mountEditor(previous) {
+  mount++;
+  render();
+  const editor = () => document.querySelector('input[name=revision]')?.form;
+  await waitFor(() => {
+    const current = editor();
+    return current && current !== previous;
+  }, 'fresh painting editor did not mount');
+  return editor();
+}
+
 let accessUnavailable = false;
 let writes = 0;
 let submissions = 0;
 const uploads = [];
+let pendingSave;
 window.save = async (_, previous, form) => {
   submissions++;
   if (form.get('photo')?.size) uploads.push(form.get('photo'));
-  await tick();
+  await pendingSave?.promise;
   if (accessUnavailable) {
     return { error: 'Could not confirm the save. Check the painting before trying again.' };
   }
@@ -29,9 +48,9 @@ window.save = async (_, previous, form) => {
     return { error: 'Missing photo' };
   }
   if (++writes === 1) return { error: 'Database failure' };
-  painting = { ...painting, ...values, photo_ids: ['new'], price_cents: values.price };
+  painting = { ...painting, ...values, revision: 'saved', photo_ids: ['new'], price_cents: values.price };
   render();
-  return { success: 'Saved' };
+  return { success: 'Saved', saved: painting };
 };
 
 function guarded() {
@@ -51,7 +70,8 @@ async function checkProfile() {
     saved, error: saved ? undefined : 'Save failed',
   });
   root.render(<><ProfileForm name="Studio" biography="" version="test" /><PasswordForm /></>);
-  await tick();
+  await waitFor(() => document.querySelector('input[name=display_name]') &&
+    document.querySelector('input[name=currentPassword]'), 'profile forms did not mount');
   const [profile, security] = document.forms;
   const name = profile.elements.namedItem('display_name');
   const bio = profile.elements.namedItem('biography');
@@ -96,9 +116,7 @@ async function checkProfile() {
 }
 
 async function run() {
-  render();
-  await tick();
-  const form = document.querySelector('form');
+  let form = await mountEditor();
   const field = name => form.elements.namedItem(name);
   await edit(field('title'), 'New title');
   check(guarded() && form.textContent.includes('Unsaved changes'), 'painting dirty');
@@ -116,12 +134,12 @@ async function run() {
   for (const [name, value] of Object.entries(input)) field(name).value = value;
   const submit = visibility => form.querySelector('button[value="' + visibility + '"]').click();
   async function failure(visibility, message) {
+    pendingSave = Promise.withResolvers();
     submit(visibility);
-    await new Promise(resolve => setTimeout(resolve, 10));
-    check(form.querySelector('fieldset').disabled, 'pending');
+    await waitFor(() => form.querySelector('fieldset').disabled, 'pending');
     submit(visibility);
-    await tick();
-    await tick();
+    pendingSave.resolve();
+    await waitFor(() => !form.querySelector('fieldset').disabled && form.querySelector('[role=alert]'), 'failure feedback');
     const alert = form.querySelector('[role=alert]').textContent;
     check(alert.includes(message) && alert.includes(visibility), 'feedback');
     for (const [name, value] of Object.entries(input)) check(field(name).value === value, name);
@@ -173,9 +191,11 @@ async function run() {
     await tick();
     check(!preview() && button('Choose image'), 'remove new selection');
   }
+  // Open an existing painting as a fresh editor, carrying the fixture inputs.
   painting = { ...painting, photo_ids: ['old'] };
-  render();
-  await tick();
+  form = await mountEditor(form);
+  for (const [name, value] of Object.entries(input)) field(name).value = value;
+  field('availability').dispatchEvent(new Event('change', { bubbles: true }));
   const mobile = Number(new URLSearchParams(location.search).get('width')) < 800;
   check(matchMedia('(max-width: 800px)').matches === mobile, 'viewport');
   let file;
@@ -308,6 +328,27 @@ async function run() {
   await fetch('/measurement?' + file.size);
   url = preview().src;
   check(sources.get(url) === file, 'optimized preview');
+  const baseline = painting;
+  painting = { ...painting, revision: 'concurrent', title: 'Other edit', photo_ids: ['other'] };
+  render();
+  await waitFor(() => document.querySelector('[data-rendered-revision="concurrent"]'),
+    'concurrent painting revision did not commit');
+  check(form.isConnected && field('title').value === input.title && field('revision').value === 'original' &&
+    saved().src.endsWith('?photo=old') && preview().src === url, 'revalidation mixed the editing baseline');
+  let deleteRevision;
+  window.confirmDeletion = async (_, revision) => {
+    deleteRevision = revision;
+    return { error: 'Stale deletion' };
+  };
+  const openDeletion = [...document.querySelectorAll('button')].find(b => b.textContent === 'Delete painting');
+  openDeletion.click();
+  const deletion = document.querySelector('dialog[open]');
+  check(!deletion.textContent.includes('Other edit'), 'delete confirmation switched snapshots');
+  deletion.querySelector('[name=confirm]').click();
+  await waitFor(() => deletion.querySelector('[role=alert]'), 'stale deletion feedback');
+  check(deleteRevision === 'original', 'delete used a concurrent revision');
+  deletion.querySelector('button').click();
+  painting = baseline;
   accessUnavailable = true;
   await failure('hidden', 'Could not confirm the save');
   check(preview().src === url && form.isConnected && field('photo').files[0] === file, 'editor reset after access check failed');
@@ -315,9 +356,9 @@ async function run() {
   await failure('hidden', 'Database failure');
   check(preview().src === url && field('photo').files[0] === file, 'lost selected file');
   submit('hidden');
-  await tick();
-  await tick();
+  await waitFor(() => field('revision').value === 'saved', 'successful save');
   check(!preview() && revoked.has(url) && button('Choose image'), 'clear preview');
+  check(field('revision').value === 'saved', 'confirmed revision');
   check(saved().src.endsWith('?photo=new'), 'refreshed saved image');
   check(uploads.length === 3 && uploads.every(upload => upload === file), 'same optimized file on retries');
   check(submissions === 5 && writes === 2, 'duplicate submission');
@@ -339,8 +380,7 @@ async function run() {
   await tick();
   check(!guarded(), 'image cancellation restored saved state');
   painting = { ...painting, photo_ids: ['first', 'second', 'third'] };
-  render();
-  await tick();
+  form = await mountEditor(form);
   const ids = () => new FormData(form).getAll('photoId').join();
   button('Make primary').click();
   await tick();

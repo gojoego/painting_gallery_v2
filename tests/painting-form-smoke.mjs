@@ -2,13 +2,12 @@
 // Bundle only the client editor with a simulated server action, using tsx's esbuild.
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
-import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import postcss from 'postcss';
 import tailwind from '@tailwindcss/postcss';
-import { runSmokeBrowser } from './smoke-browser.mjs';
+import { runSmokeBrowser, withSmokeDirectory } from './smoke-browser.mjs';
 
 const { build } = createRequire(import.meta.resolve('tsx'))('esbuild');
 const bundle = await build({
@@ -17,7 +16,7 @@ const bundle = await build({
   plugins: [{
     name: 'simulate-save',
     setup(builder) {
-      builder.onResolve({ filter: /^\.\.\/\.\.\/actions$/ }, () => ({
+      builder.onResolve({ filter: /^\.\.\/\.\.\/(actions|delete-painting)$/ }, () => ({
         path: 'actions', namespace: 'mock',
       }));
       builder.onResolve({ filter: /^\.\/(actions|change-password)$/ }, ({ path }) => ({
@@ -25,6 +24,7 @@ const bundle = await build({
       }));
       builder.onLoad({ filter: /.*/, namespace: 'mock' }, () => ({
         contents: `
+          export const deletePainting = (...args) => window.confirmDeletion(...args);
           export const savePainting = (...args) => window.save(...args);
           export const saveProfile = (...args) => window.profile(...args);
           export const changePassword = async () => ({ success: 'Password changed' });
@@ -33,8 +33,7 @@ const bundle = await build({
     },
   }],
 });
-const dir = mkdtempSync(join(tmpdir(), 'painting-form-'));
-try {
+await withSmokeDirectory('painting-form-', async dir => {
   writeFileSync(join(dir, 'editor.js'), bundle.outputFiles[0].contents);
   const from = join(process.cwd(), 'app/globals.css');
   const { css } = await postcss([tailwind()]).process(readFileSync(from, 'utf8'), { from });
@@ -80,6 +79,4 @@ try {
     ], '/index.html?width=' + width);
     console.log('Passed painting form checks at window width', width);
   }
-} finally {
-  rmSync(dir, { recursive: true, force: true });
-}
+});

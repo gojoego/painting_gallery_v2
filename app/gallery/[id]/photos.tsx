@@ -18,7 +18,7 @@ export function Photos({ id, title, images }: { id: string; title: string; image
             <button key={image} type="button" aria-label={`Photograph ${n + 1} of ${images.length}`}
               aria-pressed={index === n} onClick={() => setCurrent(n)}
               className="size-16 bg-[#efeee7] p-1 aria-pressed:ring-2 aria-pressed:ring-[#676c46]">
-              <img className="size-full object-contain" src={source(n)} alt="" />
+              <img loading="lazy" className="size-full object-contain" src={source(n)} alt="" />
             </button>
           ))}
         </div>

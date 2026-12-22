@@ -1,45 +1,54 @@
 'use client';
 import { UnsavedChanges } from '../../unsaved-changes';
-import { PaintingImage, photoError } from './painting-image';
+import { PaintingImage, photoError, type PhotoSelection } from './painting-image';
 import { useActionState, useState } from 'react';
 import { savePainting, type ActionState } from '../../actions';
-import { type Painting } from '@/lib/painting';
+import { DeleteButton } from './delete-button';
+import { titleOf, type EditablePainting } from '@/lib/painting';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
-type Result = ActionState & { revision: number; visibility?: string };
+type Result = ActionState & { visibility?: string };
 
-export function PaintingForm({ painting: p, collections = [] }: {
-  painting: Painting;
+export function PaintingForm({ painting, collections = [] }: {
+  painting: EditablePainting;
   collections?: { id: string; name: string }[];
 }) {
+  // Uncontrolled inputs and attachment IDs must keep the revision they were opened with.
+  const [p, setBaseline] = useState(painting);
   const [reordered, setReordered] = useState(false);
-  const [selected, setSelected] = useState(false);
-  const [blocked, setBlocked] = useState(false);
+  const [selection, setSelection] = useState<PhotoSelection>(null);
+  const selected = selection !== null;
+  const blocked = selected && selection.status !== 'ready';
   const [edited, setEdited] = useState(false);
   const [state, action, pending] = useActionState(
-    async (previous: Result, form: FormData): Promise<Result> => {
+    async (_: Result, form: FormData): Promise<Result> => {
       // Reject oversized files before Next's request limit can abort the action.
       const photo = form.get('photo');
       const error = photo instanceof File && (photo.name || photo.size) ? photoError(photo) : undefined;
-      const result: ActionState = error ? { error } : await savePainting(p.id, {}, form);
-      if (result.success) {
+      const result: Awaited<ReturnType<typeof savePainting>> = error
+        ? { error } : await savePainting(p.id, {}, form);
+      if (result.saved) {
+        setBaseline(result.saved);
         setEdited(false);
-        setSelected(false);
+        setSelection(null);
         setReordered(false);
       }
       return {
-        ...result,
+        success: result.success,
+        error: result.error,
         visibility: String(form.get('visibility') ?? ''),
-        revision: previous.revision + (result.success ? 1 : 0),
       };
     },
-    { revision: 0 },
+    {},
   );
 
   return (
-    // React resets uncontrolled fields even when an action returns an error.
-    // Keep the original DOM (including FileList) until a confirmed save.
+    <>
+    <p className="eyebrow">PRIVATE STUDIO · {p.visibility}</p>
+    <h1>{titleOf(p)}</h1>
+    {/* React resets uncontrolled fields even when an action returns an error.
+        Keep the original DOM (including FileList) until a confirmed save. */}
     <form action={action} className="admin-form" onReset={event => event.preventDefault()}
       onSubmit={event => { if (blocked) event.preventDefault(); }}
       onChange={event => {
@@ -56,10 +65,10 @@ export function PaintingForm({ painting: p, collections = [] }: {
         }));
       }}>
       <UnsavedChanges dirty={edited || selected || reordered} saving={pending} />
-      <fieldset key={state.revision} disabled={pending}>
+      <fieldset key={p.revision} disabled={pending}>
         <input type="hidden" name="revision" value={p.revision} />
         <div className="editor-grid">
-          <PaintingImage painting={p} setBlocked={setBlocked} setSelected={setSelected} setReordered={setReordered} />
+          <PaintingImage painting={p} selection={selection} setSelection={setSelection} setReordered={setReordered} />
           <div>
             <h2>The details</h2>
             <label>Title <span>(optional)</span>
@@ -117,5 +126,7 @@ export function PaintingForm({ painting: p, collections = [] }: {
         {!pending && !edited && !selected && !reordered && state.success && <p role="status" className="success-message">{state.success}</p>}
       </div>
     </form>
+    <DeleteButton key={p.revision} id={p.id} revision={p.revision} title={titleOf(p)} />
+    </>
   );
 }

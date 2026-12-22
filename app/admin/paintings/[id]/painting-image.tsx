@@ -1,15 +1,10 @@
 /* eslint-disable @next/next/no-img-element */
 import { type DragEvent, useEffect, useRef, useState } from 'react';
-import { maxPhotoBytes, photoSizeError, photoSizeLimit } from '@/lib/painting-upload';
+import { maxPhotos } from '@/lib/photos';
+import { formats, maxPhotoBytes, photoSizeError, photoSizeLimit } from '@/lib/painting-upload';
 import { preparePhoto, PhotoError, originalLimit } from '@/lib/prepare-painting-photo';
 import { Button } from '@/components/ui/button';
-import { type Painting, titleOf } from '@/lib/painting';
-
-const formats = new Map([
-  ['image/jpeg', 'JPEG'],
-  ['image/png', 'PNG'],
-  ['image/webp', 'WebP'],
-]);
+import { type EditablePainting, titleOf } from '@/lib/painting';
 
 export function photoError(file: File, original = false) {
   if (!file.size) return 'Choose a non-empty image.';
@@ -41,20 +36,26 @@ function attach(control: HTMLInputElement, file: File) {
   control.files = transfer.files;
 }
 
-export function PaintingImage({ painting, setBlocked, setSelected, setReordered }: {
-  painting: Painting;
-  setBlocked: (blocked: boolean) => void;
-  setSelected: (selected: boolean) => void;
+export type PhotoSelection =
+  | { status: 'preparing'; original: File }
+  | { status: 'ready'; original: File; upload: File }
+  | { status: 'rejected'; original: File; error: string }
+  | null;
+
+export function PaintingImage({ painting, selection, setSelection, setReordered }: {
+  painting: EditablePainting;
+  selection: PhotoSelection;
+  setSelection: (next: PhotoSelection) => void;
   setReordered: (changed: boolean) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const choose = useRef<HTMLButtonElement>(null);
-  const [file, setFile] = useState<File>();
+  const file = selection?.original;
+  const ready = selection?.status === 'ready' ? selection.upload : undefined;
+  const error = selection?.status === 'rejected' ? selection.error : undefined;
 
   const [dragging, setDragging] = useState(false);
   const [dropError, setDropError] = useState('');
-  const [error, setError] = useState('');
-  const [ready, setReady] = useState<File>();
   const job = useRef<AbortController | null>(null);
   useEffect(() => () => job.current?.abort(), []);
   const saved = painting.photo_ids ?? [];
@@ -98,17 +99,11 @@ export function PaintingImage({ painting, setBlocked, setSelected, setReordered 
     job.current?.abort();
     input.current!.value = '';
     setDropError('');
-    setError('');
-    setFile(undefined);
-    setReady(undefined);
-    setBlocked(false);
   }
 
-  function reject(message: string) {
+  function reject(original: File, error: string) {
     input.current!.value = '';
-    setReady(undefined);
-    setError(message);
-    setBlocked(true);
+    setSelection({ status: 'rejected', original, error });
   }
 
   async function select(control: HTMLInputElement) {
@@ -118,11 +113,9 @@ export function PaintingImage({ painting, setBlocked, setSelected, setReordered 
       return;
     }
     reset();
-    setFile(next);
-    setSelected(true);
-    setBlocked(true);
+    setSelection({ status: 'preparing', original: next });
     const problem = photoError(next, true);
-    if (problem) return reject(problem);
+    if (problem) return reject(next, problem);
 
     const task = new AbortController();
     job.current = task;
@@ -130,18 +123,17 @@ export function PaintingImage({ painting, setBlocked, setSelected, setReordered 
       const result = await preparePhoto(next, task.signal);
       if (task.signal.aborted) return;
       attach(control, result);
-      setReady(result);
-      setBlocked(false);
+      setSelection({ status: 'ready', original: next, upload: result });
     } catch (cause) {
       if (!task.signal.aborted) {
-        reject(cause instanceof PhotoError ? cause.message : 'Unable to prepare this image. Try a smaller copy.');
+        reject(next, cause instanceof PhotoError ? cause.message : 'Unable to prepare this image. Try a smaller copy.');
       }
     }
   }
 
   function remove() {
     reset();
-    setSelected(false);
+    setSelection(null);
     choose.current?.focus();
   }
 
@@ -154,7 +146,7 @@ export function PaintingImage({ painting, setBlocked, setSelected, setReordered 
       onDragLeave={event => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
       }}>
-      <h2>Photographs · {images.length} of 6</h2>
+      <h2>Photographs · {images.length} of {maxPhotos}</h2>
       <p className="muted">Save one upload at a time. Changes to the order and removals take effect when you save.</p>
       {images.map((image, index) => (
         <div key={image} className="mb-5">
@@ -178,7 +170,7 @@ export function PaintingImage({ painting, setBlocked, setSelected, setReordered 
       )}
       {images.length > 0 && <label>Next upload
         <select name="target" value={destination} onChange={event => setTarget(event.target.value)}>
-          {images.length < 6 && <option value="add">Add another photograph</option>}
+          {images.length < maxPhotos && <option value="add">Add another photograph</option>}
           {images.map((id, i) => <option key={id} value={id}>{i ? `Replace photograph ${i + 1}` : 'Replace primary photograph'}</option>)}
         </select>
       </label>}
@@ -211,7 +203,7 @@ export function PaintingImage({ painting, setBlocked, setSelected, setReordered 
             <p id="photo-error" role="alert" className="error-message">
               {error} Choose “Change image” to try again or “{cancelLabel}” to discard this file.
             </p>
-          ) : ready && <Preview file={ready} reject={() => reject('Cannot display this image.')} />}
+          ) : ready && <Preview file={ready} reject={() => reject(file, 'Cannot display this image.')} />}
         </>}
       </div>
     </div>
