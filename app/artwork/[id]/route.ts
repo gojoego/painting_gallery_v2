@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { pathsOf } from '@/lib/photos';
+import { pathsOf } from '@/lib/paintings/photos';
 import { requestDb } from '@/lib/db';
 import { getPaintingPhoto } from '@/lib/storage';
 

@@ -1,4 +1,4 @@
-import type { Painting } from './painting';
+import type { Painting } from '../paintings/painting';
 
 // Input follows public gallery order. Keep the familiar three-card fallback.
 export function homepageSelection<T extends Pick<Painting, 'visibility' | 'featured'>>(items: T[]) {

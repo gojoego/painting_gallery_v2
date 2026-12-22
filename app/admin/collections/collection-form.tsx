@@ -3,7 +3,7 @@
 import { useActionState, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import type { Collection } from '@/lib/painting';
+import type { Collection } from '@/lib/paintings/painting';
 import { manageCollection, type CollectionResult } from './actions';
 
 export function CollectionForm({ item: initial }: { item?: Collection & { revision: string } }) {

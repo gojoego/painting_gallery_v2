@@ -20,7 +20,7 @@ const bundle = await build({
         '@/lib/page-metadata': 'export const pageMetadata = () => ({}), adminMetadata = () => ({})',
         './delete-painting': 'export const retryCleanup = () => {}',
         '../../delete-painting': 'export const deletePainting = (...args) => window.removePainting(...args)',
-        '@/lib/gallery': 'export const publishedPaintings = async () => window.publicWorks',
+        '@/lib/gallery/gallery': 'export const publishedPaintings = async () => window.publicWorks',
         './actions': 'export const manageCollection = (_, form) => window.collection(form), saveOrder = (_, form) => window.order(form), createDraft = () => window.created++, signOut = () => window.exited++',
         'next/link': 'export default function Link({prefetch, ...props}) {return <a {...props} />}',
         'next/image': 'export default function Image({unoptimized, ...props}) {return <img {...props} />}',

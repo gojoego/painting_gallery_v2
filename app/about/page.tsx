@@ -1,5 +1,5 @@
 import { pageMetadata } from '@/lib/page-metadata';
-import { pickup } from '@/lib/painting';
+import { pickup } from '@/lib/paintings/painting';
 import { publicProfile } from '@/lib/artist-profile';
 import { Biography } from './biography';
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { initialFilters, matchingArtworks, type Artwork } from '../lib/artwork-dashboard';
-import { titleOf } from '../lib/painting';
+import { initialFilters, matchingArtworks, type Artwork } from '../lib/paintings/artwork-dashboard';
+import { titleOf } from '../lib/paintings/painting';
 
 function painting(id: string, title: string | null, price: number | null, day: number): Artwork {
   return {

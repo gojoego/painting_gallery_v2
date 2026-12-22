@@ -2,8 +2,8 @@ import { pageMetadata } from '@/lib/page-metadata';
 import { Photos } from './photos';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { publishedPaintingById } from '@/lib/gallery';
-import { dimensions, priceOf, titleOf, pickup } from '@/lib/painting';
+import { publishedPaintingById } from '@/lib/gallery/gallery';
+import { dimensions, priceOf, titleOf, pickup } from '@/lib/paintings/painting';
 import { publicProfile } from '@/lib/artist-profile';
 import { cache } from 'react';
 

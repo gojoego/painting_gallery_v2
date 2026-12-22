@@ -32,7 +32,7 @@ test('public reads constrain visibility, preserve order and resolve only request
       return { data: count === 3 ? [work, { ...work, featured: false }] : [work] };
     },
   }) });
-  const gallery = load('../lib/gallery') as typeof import('../lib/gallery');
+  const gallery = load('../lib/gallery/gallery') as typeof import('../lib/gallery/gallery');
   const published = ['paintings', 'visibility=published'];
   const order = ['gallery_rank-', 'created_at-', 'id+'];
   assert.deepEqual((await gallery.publishedPaintings())[0].collection, collection);
