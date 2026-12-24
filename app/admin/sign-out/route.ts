@@ -1,3 +1,4 @@
+import { report } from '@/lib/observability/report';
 import { getAuth } from '@/lib/auth/server';
 
 // A dedicated POST lets the client confirm sign-out before navigating away
@@ -10,8 +11,10 @@ export async function POST(request: Request) {
   try {
     const { data, error } = await getAuth().signOut();
     if (!error && data?.success === true) return new Response(null, { status: 204 });
-  } catch {
-    // Do not expose provider errors or assume the session ended.
+    if (!error || error.status >= 500) report('auth.provider_failed');
+  } catch (error) {
+    report('auth.provider_failed', error);
+    return new Response(null, { status: 503 });
   }
   return new Response(null, { status: 503 });
 }

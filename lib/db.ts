@@ -1,4 +1,5 @@
 import 'server-only';
+import { report } from './observability/report';
 import { createClient } from '@neon/neon-js';
 import { redirect } from 'next/navigation';
 import { getAuth } from '@/lib/auth/server';
@@ -11,6 +12,7 @@ export async function requireArtist() {
 
     const { data: tokenData, error: authError } = await auth.token();
 
+    if (authError && authError.status >= 500) report('auth.provider_failed');
     if (authError || !tokenData?.token) {
         redirect('/admin/login');
     }
@@ -68,6 +70,7 @@ export async function requestDb() {
   if (typeof auth.token === 'function') {
     const { data, error } = await auth.token();
 
+    if (error && error.status >= 500) report('auth.provider_failed');
     if (!error && data?.token) {
       const token = data.token;
 

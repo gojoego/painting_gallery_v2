@@ -1,4 +1,5 @@
 import 'server-only';
+import { log } from '../observability/logger';
 import { connection } from 'next/server';
 import { z } from 'zod';
 import { publicDb } from '../db';
@@ -27,12 +28,17 @@ function published<Fields extends string>(fields: Fields, order?: 'gallery' | 'f
     .order('id', { ascending: true });
 }
 
+function galleryUnavailable(): never {
+  log('error', 'database.request_failed');
+  throw new Error('The gallery is temporarily unavailable. Please try again.');
+}
+
 export async function publishedPaintings(): Promise<GalleryEntry[]> {
   await connection();
   const { data, error } = await published(
     `${cardFields},collection:collections(id,name,description)`, 'gallery',
   );
-  if (error) throw new Error('The gallery is temporarily unavailable. Please try again.');
+  if (error) galleryUnavailable();
   return (data ?? []).map(row => ({ ...row, collection: fullSeries.nullable().parse(row.collection) }));
 }
 
@@ -41,7 +47,7 @@ export async function homepagePaintings(): Promise<GalleryCard[]> {
   // Rank featured works first, then drop any non-featured padding if a pick exists.
   const query = published(`${cardFields},${collection}`, 'featured');
   const { data, error } = await query.limit(3);
-  if (error) throw new Error('The gallery is temporarily unavailable. Please try again.');
+  if (error) galleryUnavailable();
   return homepageSelection((data ?? []).map(row => ({ ...row, collection: series.nullable().parse(row.collection) })));
 }
 
@@ -50,7 +56,7 @@ export async function publishedPaintingById(id: string): Promise<Detail | undefi
   await connection();
   const { data, error } = await published(`${cardFields},description,photo_ids,${collection}`)
     .eq('id', id).limit(1);
-  if (error) throw new Error('The gallery is temporarily unavailable. Please try again.');
+  if (error) galleryUnavailable();
   const row = data?.[0];
   return row && { ...row, collection: series.nullable().parse(row.collection) };
 }

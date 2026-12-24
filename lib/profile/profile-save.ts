@@ -23,6 +23,7 @@ export async function saveVersion(
   input: unknown,
   write: (fields: ProfileFields, expected: string) => Promise<ProfileRow[]>,
   readLatest: () => Promise<ProfileFields>,
+  onUnconfirmed?: () => void,
 ): Promise<SaveState> {
   const attempt = { value, version, biography: typeof input === 'string' ? input : '' };
   const validated = validateDisplayName(value);
@@ -49,5 +50,6 @@ export async function saveVersion(
   } catch {
     // A lost response may follow a committed write. Never advance or retry here.
   }
+  onUnconfirmed?.();
   return { ...attempt, error: 'Could not confirm the save. Reload to check the saved profile before trying again.' };
 }

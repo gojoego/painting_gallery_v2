@@ -38,6 +38,14 @@ This milestone includes:
 Payments, customer accounts, and inquiry collection are intentionally outside
 this milestone.
 
+## Observability
+
+Server operations emit structured JSON to the host console. LOG_LEVEL sets
+the minimum severity. Sentry error reporting is optional and requires explicit
+configuration per runtime. Builds and tests work without monitoring credentials.
+See [monitoring and incident response](docs/observability.md) for setup,
+privacy controls, source maps, verification and recovery.
+
 ## Local development
 
 ### Requirements
@@ -389,6 +397,7 @@ contain both client-safe code and server-only integrations.
 | `lib/paintings/` | Painting validation and display, dashboard filtering, photo planning, upload limits and image processing |
 | `lib/gallery/` | Published artwork queries and homepage selection |
 | `lib/profile/` | Profile reads and versioned saves, display name and biography validation, public presentation |
+| `lib/observability/` | Typed server logs, optional Sentry error capture and telemetry sanitization |
 | `lib/metadata/` | Page title formatting and profile-aware metadata |
 
 Shared database and private object storage access stay in the server-only

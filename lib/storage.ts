@@ -1,5 +1,6 @@
 
 import 'server-only';
+import { report } from './observability/report';
 
 import {
   S3Client,
@@ -54,12 +55,17 @@ export async function uploadPaintingPhoto(
 }
 
 export async function getPaintingPhoto(path: string) {
-  return getStorageClient().send(
-    new GetObjectCommand({
-      Bucket: BUCKET,
-      Key: path,
-    })
-  );
+  try {
+    return await getStorageClient().send(
+      new GetObjectCommand({
+        Bucket: BUCKET,
+        Key: path,
+      })
+    );
+  } catch (error) {
+    report('storage.read_failed', error);
+    throw error;
+  }
 }
 
 export async function deletePaintingPhoto(

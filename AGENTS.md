@@ -58,6 +58,11 @@ Next.js application.
   upload limits, browser preparation and server-only Sharp processing.
 - `lib/gallery/` owns published artwork queries and featured selection.
 - `lib/profile/` owns shared profile persistence, validation and presentation.
+- `lib/observability/` owns structured logs and optional Sentry reporting.
+  Use allowlisted events and fields. Report handled operational failures once,
+  leave uncaught errors to instrumentation and exclude normal business outcomes.
+  Test with mocked transports. Obtain approval for live telemetry and review
+  [monitoring guidance](docs/observability.md) before changing collection.
 - `lib/metadata/` owns page titles and server-generated metadata.
 - `lib/db.ts` and `lib/storage.ts` are shared server-only integrations.
   `lib/utils.ts` combines UI class names.

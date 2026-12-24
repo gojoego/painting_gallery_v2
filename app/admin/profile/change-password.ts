@@ -1,5 +1,6 @@
 'use server';
 
+import { report } from '@/lib/observability/report';
 import { unstable_rethrow } from 'next/navigation';
 import { requireArtist } from '@/lib/db';
 import { getAuth } from '@/lib/auth/server';
@@ -22,12 +23,14 @@ export async function changePassword(_: ActionState, form: FormData): Promise<Ac
     const { data, error } = await getAuth().changePassword({
       currentPassword, newPassword: result.password, revokeOtherSessions: true,
     });
+    if (error && error.status >= 500) report('auth.provider_failed');
     if (error || !data?.user) {
       return { error: error?.status === 429 ? 'Too many attempts. Wait before trying again.' : failed };
     }
     return { success: 'Password changed. Other sessions have been signed out.' };
   } catch (error) {
     unstable_rethrow(error);
+    report('auth.provider_failed', error);
     return { error: failed };
   }
 }

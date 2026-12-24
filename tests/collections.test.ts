@@ -28,6 +28,9 @@ test('collection updates and deletes distinguish stale snapshots from uncertain 
     eq(key: string, value: string) { filters.set(key, value); return this; },
     select() { return response; },
   };
+  const failures: string[] = [];
+  stub('server-only', {});
+  stub('../lib/observability/report', { report: (event: string) => failures.push(event) });
   stub('../lib/db', { requireArtist: async () => ({ from: () => table }) });
   stub('next/cache', { revalidatePath() {} });
   const { manageCollection } = load('../app/admin/collections/actions') as typeof import('../app/admin/collections/actions');
@@ -37,10 +40,15 @@ test('collection updates and deletes distinguish stale snapshots from uncertain 
     response = { data: [] };
     assert.match((await manageCollection({}, form)).error!, /changed/);
     assert.deepEqual(Object.fromEntries(filters), { id, revision });
+    assert.deepEqual(failures, []);
+    response = { error: { code: '42501' } };
+    assert.ok((await manageCollection({}, form)).error);
+    assert.deepEqual(failures, []);
     response = { error: { message: 'internal' } };
     const result = await manageCollection({}, form);
     assert.match(result.error!, /confirm/);
     assert.doesNotMatch(result.error!, /internal/);
+    assert.deepEqual(failures.splice(0), ['database.request_failed']);
     response = { data: [{ id }] };
     const success = await manageCollection({}, form);
     assert.ok(success.success);

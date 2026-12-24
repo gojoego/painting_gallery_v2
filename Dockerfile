@@ -8,6 +8,9 @@ RUN npm ci --include=optional
 
 FROM dependencies AS build
 COPY . .
+# Only public browser settings may be compiled into the image.
+ARG NEXT_PUBLIC_SENTRY_DSN
+ARG NEXT_PUBLIC_SENTRY_ENVIRONMENT
 RUN BUILD_STANDALONE=1 npm run build
 
 FROM base AS runtime
