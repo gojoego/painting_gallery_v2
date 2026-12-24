@@ -59,8 +59,21 @@ last good image from `fly releases --image` if available. Confirm the
 artist has finished any active Fly upload. Run the README checks and
 development smoke tests. Choose one approved deployment method.
 
-- Locally from the reviewed commit run `fly deploy --remote-only --ha=false`.
+- Locally, set both public variables below for browser monitoring or leave
+  both unset to disable it. From the reviewed commit run
+
+  ```sh
+  fly deploy --remote-only --ha=false \
+    --build-arg "NEXT_PUBLIC_SENTRY_DSN=${NEXT_PUBLIC_SENTRY_DSN:-}" \
+    --build-arg "NEXT_PUBLIC_SENTRY_ENVIRONMENT=${NEXT_PUBLIC_SENTRY_ENVIRONMENT:-}"
+  ```
+
 - For GitHub Actions configure the `fly-production` environment first.
+  Under **Settings → Environments → fly-production → Environment variables**,
+  optionally set `NEXT_PUBLIC_SENTRY_DSN` to the public ingestion DSN and
+  `NEXT_PUBLIC_SENTRY_ENVIRONMENT` to `production`. Leave both unset to
+  disable browser monitoring. Avoid repository or organization defaults
+  for these names because GitHub can inherit them.
   Restrict deployment to main, require approval and disable self-review
   where supported. Leave the token unset until authorized. With the GitHub
   CLI authenticated to this repository, use a short-lived app token.
@@ -116,7 +129,9 @@ reviewed configuration, with approval, run
 fly deploy --image "$LAST_GOOD_IMAGE" --ha=false
 ```
 
-Repeat the smoke checks. Image rollback does not restore secrets or data.
+An image rollback reuses the browser settings compiled into that image.
+Verify they suit the target environment. Do not pass build arguments to
+`--image`. Repeat the smoke checks. Image rollback does not restore secrets or data.
 Correct changed secrets separately with approval. Never restore a database
 snapshot for a hosting rollback. Preserve new artist uploads. If there is
 no healthy release, leave Vercel serving traffic.
@@ -145,7 +160,9 @@ and monitor both hosts through TTL expiry.
 ## Monitoring
 
 Follow the [monitoring guide](observability.md) for optional settings and incident
-response. After approval, stage server DSN and environment through the existing
-secret procedure. Public browser settings require an image rebuild. Keep source-map
-upload credentials out of Fly builds and Machines. Use `fly logs` and
-`fly checks list` to compare operation failures with Machine health and releases.
+response. After approval, configure `SENTRY_DSN`, `SENTRY_ENVIRONMENT` and `LOG_LEVEL`
+at runtime through the existing Fly secret procedure. Changing or disabling
+browser monitoring requires rebuilding the application image. Only the two
+public browser settings belong in build arguments. Keep `SENTRY_AUTH_TOKEN`
+out of Fly builds and Machines. Never pass Neon or storage credentials to builds.
+Use `fly logs` and `fly checks list` to compare operation failures with Machine health and releases.
