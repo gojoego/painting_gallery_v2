@@ -58,17 +58,26 @@ test('monitoring requires both a public ingestion DSN and an explicit environmen
 
 test('only approved metadata and generated chunk coordinates survive beforeSend', async () => {
   const beforeSend = monitoringOptions(dsn, 'preview')!.beforeSend!;
+  const file = 'https://private/_next/static/chunks/123456789abcd.js?token=private';
+  const debugId = crypto.randomUUID();
   const event = {
+    debug_meta: { images: [
+      { type: 'sourcemap' as const, code_file: file, debug_id: debugId },
+      { type: 'sourcemap' as const, code_file: 'private', debug_id: debugId },
+    ] },
     type: undefined, message: 'private', request: { url: 'private', data: 'private' },
     user: { email: 'private' }, extra: { nested: { token: 'private' } },
     breadcrumbs: [{ message: 'private' }], tags: { operation: 'image.upload_failed', correlationId: 'private' },
     exception: { values: [{ type: 'private', value: 'private', stacktrace: { frames: [
-      { filename: 'https://private/_next/static/chunks/123456789abcd.js?token=private', lineno: 4,
+      { filename: file, lineno: 4,
         function: 'private', vars: { password: 'private' }, context_line: 'private' },
       { filename: '/private/storage.webp' },
     ] } }] },
   };
   const cleaned = await beforeSend(event, {});
+  assert.deepEqual(cleaned?.debug_meta?.images, [
+    { type: 'sourcemap', code_file: '~/_next/static/chunks/123456789abcd.js', debug_id: debugId },
+  ]);
   assert.doesNotMatch(JSON.stringify(cleaned), /private/);
   assert.deepEqual(cleaned?.exception?.values?.[0].stacktrace?.frames?.map(f => f.filename),
     ['~/_next/static/chunks/123456789abcd.js', '<redacted>']);
