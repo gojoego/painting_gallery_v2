@@ -7,7 +7,7 @@ export function monitoringOptions(dsn?: string, environment?: string): Parameter
   if (environment !== 'production' && environment !== 'preview' && environment !== 'development') return;
   return {
     dsn, environment, defaultIntegrations: false, sendClientReports: false,
-    tracePropagationTargets: [], maxBreadcrumbs: 0,
+    traceLifecycle: 'static', tracePropagationTargets: [], maxBreadcrumbs: 0,
     dataCollection: {
       userInfo: false, cookies: false, httpHeaders: false, httpBodies: [],
       urlQueryParams: false, databaseQueryData: false,
