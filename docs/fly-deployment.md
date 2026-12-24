@@ -141,3 +141,11 @@ Preserve unrelated records. Check certificate issuance, HTTPS, sign-in
 and the full read-only checklist on each hostname. If checks fail,
 restore the recorded Vercel DNS values under the approved rollback plan
 and monitor both hosts through TTL expiry.
+
+## Monitoring
+
+Follow the [monitoring guide](observability.md) for optional settings and incident
+response. After approval, stage server DSN and environment through the existing
+secret procedure. Public browser settings require an image rebuild. Keep source-map
+upload credentials out of Fly builds and Machines. Use `fly logs` and
+`fly checks list` to compare operation failures with Machine health and releases.
