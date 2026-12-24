@@ -16,3 +16,6 @@
 **/.env*
 **/*.pem
 **/*.key
+
+!instrumentation.ts
+!instrumentation-client.ts
