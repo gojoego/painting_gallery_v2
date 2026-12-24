@@ -1,5 +1,7 @@
 'use server';
 
+import { log } from '@/lib/observability/logger';
+import { report } from '@/lib/observability/report';
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { unstable_rethrow } from 'next/navigation';
@@ -31,6 +33,7 @@ export async function manageCollection(_: ActionState, form: FormData): Promise<
     if (intent === 'delete') {
       if (form.get('confirm') !== 'yes') return { error: 'Confirm removal of this collection first.' };
       const { data, error } = await table.delete().eq('id', id).eq('revision', revision).select('id');
+      if (error && error.code !== '42501') report('database.request_failed');
       if (error || !data) return unknown;
       if (data[0]?.id !== id) return stale;
     } else {
@@ -41,14 +44,17 @@ export async function manageCollection(_: ActionState, form: FormData): Promise<
         : table.update(fields).eq('id', id).eq('revision', revision);
       const { data, error } = await query.select('id');
       if (error?.code === '23505') return { error: 'A collection with this name already exists.' };
+      if (error && error.code !== '42501') report('database.request_failed');
       if (error || !data) return unknown;
       if (!data.length) return intent === 'create' ? unknown : stale;
       if (intent === 'update') saved = { id: data[0].id, ...fields };
     }
   } catch (error) {
     unstable_rethrow(error);
+    report('database.request_failed', error);
     return unknown;
   }
+  log('info', intent === 'delete' ? 'collection.deleted' : intent === 'create' ? 'collection.created' : 'collection.updated');
   revalidatePath('/', 'layout');
   return { saved, success: intent === 'delete' ? 'Collection removed. Paintings were kept.' : 'Collection saved.' };
 }

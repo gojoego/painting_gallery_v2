@@ -1,5 +1,7 @@
 'use server';
 
+import { log } from '@/lib/observability/logger';
+import { report } from '@/lib/observability/report';
 import { z } from 'zod';
 import { requireArtist } from '@/lib/db';
 import { revalidatePath } from 'next/cache';
@@ -17,11 +19,15 @@ export async function saveOrder(_: ActionState, form: FormData): Promise<ActionS
   }
   try {
     const { data, error } = await db.rpc('reorder_gallery', { expected: expected.data, desired: desired.data });
+    if (error && error.code !== '42501') report('database.request_failed');
+    if (!error && data === false) log('warn', 'gallery.revision_conflict');
     if (error || data !== true) return { error: 'Gallery changed or order could not be saved. Reload to see the latest order.' };
   } catch (error) {
     unstable_rethrow(error);
+    report('database.request_failed', error);
     return { error: 'Unable to confirm the new order. Reload to check it.' };
   }
+  log('info', 'gallery.reordered');
   revalidatePath('/', 'layout');
   redirect('/admin/order?saved=1');
 }

@@ -1,3 +1,4 @@
+import { log } from '@/lib/observability/logger';
 import 'server-only';
 import sharp from 'sharp';
 import { unstable_rethrow } from 'next/navigation';
@@ -68,6 +69,7 @@ export async function processPhoto(form: FormData): Promise<ProcessedPhoto> {
     return await encodePhoto(form.get('photo'));
   } catch (error) {
     unstable_rethrow(error);
+    log('warn', 'image.processing_failed');
     return { ok: false, error: 'Unable to process the photo. Choose a valid image and try again.' };
   }
 }

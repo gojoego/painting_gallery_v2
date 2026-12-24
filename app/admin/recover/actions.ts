@@ -1,5 +1,6 @@
 'use server';
 
+import { report } from '@/lib/observability/report';
 import { redirect, unstable_rethrow } from 'next/navigation';
 import { z } from 'zod';
 import { getAuth } from '@/lib/auth/server';
@@ -33,9 +34,12 @@ export async function requestCode(_: ActionState, form: FormData): Promise<Actio
   if (!email.success) return { error: 'Enter a valid email address.' };
   // Account, delivery and throttling responses must not disclose membership.
   try {
-    await recoveryApi().sendVerificationOtp({ email: email.data, type: 'forget-password' });
+    const result = await recoveryApi().sendVerificationOtp({ email: email.data, type: 'forget-password' });
+    const status = z.object({ error: z.object({ status: z.number() }) }).safeParse(result);
+    if (status.success && status.data.error.status >= 500) report('auth.recovery_failed');
   } catch (error) {
     unstable_rethrow(error);
+    report('auth.recovery_failed', error);
   }
   return { success: sent };
 }
@@ -51,11 +55,13 @@ export async function resetPassword(_: ActionState, form: FormData): Promise<Act
     const { data, error } = response.parse(await recoveryApi().resetPassword({
       email: email.data, otp: otp.trim(), password: result.password,
     }));
+    if (error && error.status >= 500) report('auth.recovery_failed');
     if (error || !data?.success) {
       return { error: error && (error.status === 429 || error.status >= 500) ? retry : invalid };
     }
   } catch (error) {
     unstable_rethrow(error);
+    report('auth.recovery_failed', error);
     return { error: retry };
   }
   redirect('/admin/login?reset=1');

@@ -1,6 +1,8 @@
 
 'use server';
 
+import { log } from '@/lib/observability/logger';
+import { report } from '@/lib/observability/report';
 import { redirect, unstable_rethrow } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { processPhoto } from '@/lib/paintings/painting-image-processing';
@@ -53,6 +55,7 @@ export async function signIn(
   });
 
   if (error) {
+    if (error.status >= 500) report('auth.provider_failed');
     return {
       error: 'Unable to sign in. Check your email and password.',
     };
@@ -80,6 +83,7 @@ export async function createDraft() {
     throw new Error('Unable to create a draft. Please try again.');
   }
 
+  log('info', 'painting.created');
   redirect(`/admin/paintings/${data.id}`);
 }
 
@@ -90,7 +94,7 @@ async function removePhoto(path: string | null): Promise<void> {
     await deletePaintingPhoto(path);
   } catch (error) {
     unstable_rethrow(error);
-    console.warn('Unable to clean up painting photo.');
+    report('storage.cleanup_failed', error);
   }
 }
 async function reconcilePhoto(
@@ -108,7 +112,9 @@ async function reconcilePhoto(
       .eq('id', id)
       .single();
 
-    if (!error && data) {
+    if (error || !data) {
+      log('warn', 'storage.reconciliation_failed');
+    } else {
       const attached = pathsOf(data);
       if (attached.includes(uploaded)) {
         await Promise.all(removed.filter(path => !attached.includes(path)).map(removePhoto));
@@ -116,7 +122,7 @@ async function reconcilePhoto(
     }
   } catch (error) {
     unstable_rethrow(error);
-    console.warn('Unable to reconcile painting photo.');
+    report('storage.reconciliation_failed', error);
   }
 }
 
@@ -144,7 +150,10 @@ async function persistPainting(
   form: FormData,
 ): Promise<string | EditablePainting> {
   const photo = await processPhoto(form);
-  if (!photo.ok) return photo.error;
+  if (!photo.ok) {
+    log('debug', 'image.rejected');
+    return photo.error;
+  }
 
   const uploaded = photo.bytes
     ? `${id}/${crypto.randomUUID()}.webp`
@@ -171,10 +180,12 @@ async function persistPainting(
       await uploadPaintingPhoto(uploaded, photo.bytes);
     } catch (error) {
       unstable_rethrow(error);
+      report('image.upload_failed', error);
       return 'Photo upload failed. Please try again.';
     }
   }
 
+  const started = performance.now();
   let saved: EditablePainting;
   try {
     const { data, error } = await db
@@ -199,6 +210,8 @@ async function persistPainting(
         // or access violation.
         await removePhoto(uploaded);
       } else {
+        if (error?.code === 'PGRST116') log('warn', 'painting.revision_conflict');
+        else if (error?.code !== '23505') report('painting.save_uncertain');
         await reconcilePhoto(db, id, uploaded, removed);
       }
 
@@ -207,10 +220,15 @@ async function persistPainting(
     saved = editorPainting(data);
   } catch (error) {
     unstable_rethrow(error);
+    report('painting.save_uncertain', error);
     await reconcilePhoto(db, id, uploaded, removed);
     return 'Unable to confirm the painting was saved.';
   }
 
+  log('info', 'painting.updated', {
+    visibility: values.visibility, durationMs: performance.now() - started,
+  });
+  if (uploaded && removed.length) log('info', 'image.replaced');
   await Promise.all(removed.map(removePhoto));
 
   return saved;
@@ -238,6 +256,7 @@ export async function savePainting(
     return await saveArtistPainting(id, form);
   } catch (error) {
     unstable_rethrow(error);
+    report('application.request_failed', error);
     return { error: 'Could not confirm the save. Check the painting before trying again.' };
   }
 }
@@ -269,11 +288,16 @@ async function saveArtistPainting(id: string, form: FormData): Promise<PaintingR
       .eq('id', id)
       .single();
 
+    if (error && error.code !== 'PGRST116' && error.code !== '42501') report('database.request_failed');
     if (error || !data) return { error: 'Unable to load the painting. Please try again.' };
-    if (data.revision !== revision) return { error: 'Painting changed. Reload before saving.' };
+    if (data.revision !== revision) {
+      log('warn', 'painting.revision_conflict');
+      return { error: 'Painting changed. Reload before saving.' };
+    }
     snapshot = data;
   } catch (error) {
     unstable_rethrow(error);
+    report('database.request_failed', error);
     return { error: 'Unable to load the painting. Please try again.' };
   }
 

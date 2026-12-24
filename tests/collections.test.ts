@@ -28,6 +28,7 @@ test('collection updates and deletes distinguish stale snapshots from uncertain 
     eq(key: string, value: string) { filters.set(key, value); return this; },
     select() { return response; },
   };
+  stub('server-only', {});
   stub('../lib/db', { requireArtist: async () => ({ from: () => table }) });
   stub('next/cache', { revalidatePath() {} });
   const { manageCollection } = load('../app/admin/collections/actions') as typeof import('../app/admin/collections/actions');
